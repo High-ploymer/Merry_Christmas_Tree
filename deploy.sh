@@ -20,9 +20,9 @@ if command -v vercel >/dev/null 2>&1; then
   echo "🚀 同步部署到 Vercel 生产环境..."
   PROXY_URL=$(git config --get http.proxy || true)
   if [ -n "$PROXY_URL" ]; then
-    NODE_USE_ENV_PROXY=1 HTTPS_PROXY="$PROXY_URL" HTTP_PROXY="$PROXY_URL" vercel --prod
+    HTTPS_PROXY="$PROXY_URL" HTTP_PROXY="$PROXY_URL" vercel deploy --prod --yes --archive=tgz
   else
-    vercel --prod
+    vercel deploy --prod --yes --archive=tgz
   fi
 else
   echo "💡 未检测到本地 vercel CLI，GitHub 推送后 Vercel 将自动触发线上构建。"
