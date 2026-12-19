@@ -357,7 +357,6 @@ export default function App() {
           <GiftBox onToggle={handleGiftBoxToggle} isOpen={isGiftBoxOpen} />
 
           <LettersOverlay
-            letterCount={6}
             isGiftBoxOpen={isGiftBoxOpen}
             onLetterOpenSound={() => soundEngine.playPaperFlip()}
           />

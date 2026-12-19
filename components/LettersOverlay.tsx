@@ -23,7 +23,7 @@ interface LettersOverlayProps {
 }
 
 export const LettersOverlay: React.FC<LettersOverlayProps> = ({
-  letterCount = 6,
+  letterCount,
   isGiftBoxOpen,
   onLetterOpenSound,
 }) => {
@@ -52,16 +52,17 @@ export const LettersOverlay: React.FC<LettersOverlayProps> = ({
   useEffect(() => {
     const loadLetters = async () => {
       try {
-        const response = await fetch('/letter/letters.json');
+        const response = await fetch(`/letter/letters.json?t=${Date.now()}`);
         if (!response.ok) throw new Error('Failed to load letters');
         const data: Letter[] = await response.json();
 
+        const targetCount = letterCount ?? data.length;
         const selectedLetters: Letter[] = [];
-        for (let i = 0; i < letterCount; i++) {
+        for (let i = 0; i < targetCount; i++) {
           selectedLetters.push(data[i % data.length]);
         }
         setLetters(selectedLetters);
-        setPositions(selectedLetters.map((_, idx) => generatePositionAroundTree(idx, letterCount)));
+        setPositions(selectedLetters.map((_, idx) => generatePositionAroundTree(idx, targetCount)));
       } catch (error) {
         console.error('Error loading letters:', error);
       } finally {

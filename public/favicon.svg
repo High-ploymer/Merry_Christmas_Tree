@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="38%" r="70%">
+      <stop offset="0%" stop-color="#0d3824"/>
+      <stop offset="55%" stop-color="#051910"/>
+      <stop offset="100%" stop-color="#020805"/>
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF6CC"/>
+      <stop offset="45%" stop-color="#D4AF37"/>
+      <stop offset="100%" stop-color="#9A7412"/>
+    </linearGradient>
+    <linearGradient id="treeTop" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#1f7a4c"/>
+      <stop offset="100%" stop-color="#0b4628"/>
+    </linearGradient>
+    <linearGradient id="treeMid" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#18683f"/>
+      <stop offset="100%" stop-color="#083820"/>
+    </linearGradient>
+    <linearGradient id="treeBot" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#145835"/>
+      <stop offset="100%" stop-color="#062b18"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+
+  <!-- Rounded Luxury App Tile Background -->
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
+  <rect x="18" y="18" width="476" height="476" rx="98" fill="none" stroke="url(#goldGrad)" stroke-width="4" stroke-opacity="0.55"/>
+
+  <!-- Background Twinkling Stars -->
+  <circle cx="108" cy="116" r="3.5" fill="#FFF8DC" opacity="0.8"/>
+  <circle cx="406" cy="108" r="4" fill="#FFD700" opacity="0.85"/>
+  <circle cx="88" cy="248" r="2.8" fill="#FFF8DC" opacity="0.6"/>
+  <circle cx="424" cy="232" r="3" fill="#FFF8DC" opacity="0.7"/>
+  <circle cx="136" cy="176" r="2.2" fill="#FFD700" opacity="0.65"/>
+  <circle cx="372" cy="172" r="2.5" fill="#FFD700" opacity="0.65"/>
+
+  <!-- Trunk -->
+  <rect x="234" y="392" width="44" height="52" rx="8" fill="#4a2c16"/>
+  <ellipse cx="256" cy="446" rx="108" ry="14" fill="#FFF8DC" opacity="0.16"/>
+
+  <!-- 3 Layered Emerald Pine Canopies with Gold Trim -->
+  <path d="M256 196 L124 398 Q256 424 388 398 Z" fill="url(#treeBot)" stroke="url(#goldGrad)" stroke-width="3.5"/>
+  <path d="M256 144 L148 316 Q256 338 364 316 Z" fill="url(#treeMid)" stroke="url(#goldGrad)" stroke-width="3.5"/>
+  <path d="M256 98 L174 236 Q256 254 338 236 Z" fill="url(#treeTop)" stroke="url(#goldGrad)" stroke-width="3.5"/>
+
+  <!-- Flowing Golden Garland Ribbons -->
+  <path d="M196 206 Q256 232 322 198" fill="none" stroke="url(#goldGrad)" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
+  <path d="M168 292 Q256 326 348 282" fill="none" stroke="url(#goldGrad)" stroke-width="6.5" stroke-linecap="round" opacity="0.9"/>
+  <path d="M144 374 Q256 412 370 364" fill="none" stroke="url(#goldGrad)" stroke-width="7" stroke-linecap="round" opacity="0.9"/>
+
+  <!-- Velvet Crimson & Gold Ornaments -->
+  <circle cx="222" cy="186" r="9" fill="#B2182B" stroke="#FFD700" stroke-width="2"/>
+  <circle cx="288" cy="264" r="11" fill="#D4AF37"/>
+  <circle cx="204" cy="276" r="10" fill="#B2182B" stroke="#FFD700" stroke-width="2"/>
+  <circle cx="318" cy="348" r="12" fill="#B2182B" stroke="#FFD700" stroke-width="2.2"/>
+  <circle cx="192" cy="356" r="11" fill="#FFF2B2"/>
+  <circle cx="256" cy="340" r="10" fill="#D4AF37"/>
+
+  <!-- Radiant Top 5-Pointed Christmas Star -->
+  <polygon
+    points="256,42 271,76 308,80 280,104 288,140 256,121 224,140 232,104 204,80 241,76"
+    fill="url(#goldGrad)"
+    filter="url(#glow)"
+  />
+</svg>
