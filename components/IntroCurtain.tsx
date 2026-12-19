@@ -15,7 +15,7 @@ export const IntroCurtain: React.FC<IntroCurtainProps> = ({ onStart }) => {
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-6 transition-all duration-1000 ${
+      className={`invitation fixed inset-0 z-50 flex items-center justify-center p-6 transition-all duration-1000 ${
         isOpening
           ? 'opacity-0 scale-110 pointer-events-none'
           : 'opacity-100 scale-100 pointer-events-auto'

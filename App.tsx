@@ -271,7 +271,7 @@ export default function App() {
     isWishModalOpen;
 
   return (
-    <div className="w-full h-screen relative bg-gradient-to-b from-[#010503] via-[#02170d] to-[#08291b] overflow-hidden">
+    <div className="tree-stage w-full h-full relative bg-gradient-to-b from-[#010503] via-[#02170d] to-[#08291b] overflow-hidden">
       <ErrorBoundary>
         <Canvas
           dpr={[1, 2]}
@@ -332,7 +332,16 @@ export default function App() {
             }}
             onTriggerHeartMeteor={handleTriggerHeartMeteor}
             wishCount={wishes.length}
-          />
+          >
+            <FireworksButton
+              mode={mode}
+              durationMinutes={5}
+              specialBurstSignal={specialBurstSignal}
+              onActiveChange={handleFireworksActiveChange}
+            />
+
+            <GiftBox onToggle={handleGiftBoxToggle} isOpen={isGiftBoxOpen} />
+          </UIOverlay>
 
           <ZoomControls zoomLevel={zoomLevel} onZoomChange={setZoomLevel} />
 
@@ -347,15 +356,6 @@ export default function App() {
             lockMode={lockMode}
           />
 
-          <FireworksButton
-            mode={mode}
-            durationMinutes={5}
-            specialBurstSignal={specialBurstSignal}
-            onActiveChange={handleFireworksActiveChange}
-          />
-
-          <GiftBox onToggle={handleGiftBoxToggle} isOpen={isGiftBoxOpen} />
-
           <LettersOverlay
             isGiftBoxOpen={isGiftBoxOpen}
             onLetterOpenSound={() => soundEngine.playPaperFlip()}
@@ -365,7 +365,7 @@ export default function App() {
 
       {/* Floating Golden Toast Notification */}
       {toastText && (
-        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none animate-fade-in">
+        <div className="tree-toast fixed top-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none animate-fade-in">
           <div className="px-5 py-2 rounded-full bg-black/80 backdrop-blur-md border border-[#D4AF37]/70 text-[#FFF8DC] text-xs md:text-sm font-serif shadow-[0_0_25px_rgba(212,175,55,0.35)] whitespace-nowrap">
             {toastText}
           </div>

@@ -1,0 +1,188 @@
+/* The stage tracks the visible browser viewport, including in embedded browsers. */
+.tree-stage, .fireworks-canvas { height: 100%; height: 100dvh; }
+.control-icon, .compact-label { display: none; }
+.tree-tools { display: contents; }
+.tree-hud button, .zoom-controls .zoom-button { transition-property: background-color, color, border-color, box-shadow, transform; }
+.guide-button, .tree-tools button, .tree-toggles button, .zoom-button { touch-action: manipulation; }
+.letter-paper { max-height: 82vh; max-height: 82dvh; overflow-y: auto; overscroll-behavior: contain; }
+
+@media (max-width: 959px), (max-height: 500px) {
+  .tree-stage {
+    padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+    --top: calc(env(safe-area-inset-top, 0px) + 14px);
+    --bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+    --side: max(12px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --dock: 66px;
+    --screen: 100vh;
+  }
+  @supports (height: 100dvh) {
+    .tree-stage { --screen: 100dvh; }
+  }
+  .tree-hud {
+    background: linear-gradient(to bottom, #020805b3, transparent 16%, transparent 78%, #0208058c);
+  }
+  .tree-title { top: var(--top); width: calc(100% - 104px - 2 * var(--side)); padding: 0; }
+  .tree-title h1 { font-size: clamp(18px, 5.65vw, 34px); letter-spacing: .055em; line-height: 1.22; }
+  .tree-title > div { margin-top: 5px; gap: 7px; }
+  .tree-title > div > div { width: clamp(16px, 6vw, 36px); }
+  .tree-title > div > span { font-size: 11px; white-space: nowrap; color: #f1deb0; letter-spacing: .2em; }
+  .title-flare, .zoom-indicator, .tree-toggles button > span,
+  .guide-button > span, .gift-button > div, .magic-dock button > span,
+  .fireworks-button .button-content > span:first-of-type { display: none; }
+  .tree-stage .control-icon, .tree-tools button > .compact-label { display: block; }
+  .tree-stage .zoom-controls, .tree-toggles {
+    top: var(--top);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .tree-stage .zoom-controls { left: var(--side); }
+  .tree-toggles { right: var(--side); }
+  .zoom-controls .zoom-button, .tree-toggles button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+    background: #061810bc;
+    border: 1px solid #d4af3766;
+    color: #f9ebc6;
+    box-shadow: 0 3px 14px #0004;
+  }
+  .tree-toggles button[aria-pressed=true] { background: #4a3818b8; border-color: #ecca71; color: #ffe5a5; }
+  .gesture-panel { top: calc(var(--top) + 103px); right: var(--side); }
+  .gesture-panel > div { width: min(56vw, 210px); }
+  .gesture-panel button { width: 32px; height: 32px; }
+  .tree-toast { top: calc(var(--top) + 60px); max-width: calc(100% - 2 * var(--side) - 94px); width: max-content; }
+  .tree-toast > div { padding: 6px 9px; white-space: normal; text-align: center; }
+
+  /* All controls share the same layout, including when the fireworks button is hidden. */
+  .tree-tools {
+    position: fixed;
+    left: var(--side);
+    right: var(--side);
+    bottom: var(--bottom);
+    height: var(--dock);
+    margin: auto;
+    max-width: 514px;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: stretch;
+    padding: 4px;
+    border-radius: 23px;
+    border: 1px solid #d9b96885;
+    box-shadow: inset 0 1px #ffefbb15, 0 6px 24px #0008;
+    background: linear-gradient(180deg, #10231df2, #04110df7);
+    pointer-events: auto;
+  }
+  .tree-tools .guide-anchor, .tree-tools .magic-dock { display: contents; }
+  .tree-tools :is(.guide-button, .magic-dock button, .fireworks-button, .gift-button) {
+    display: flex;
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    gap: 4px;
+    border: 0;
+    border-radius: 18px;
+    background: transparent;
+    backdrop-filter: none;
+    color: #f7ebcc;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    letter-spacing: .04em;
+    box-shadow: none;
+    animation: none;
+    transform: none;
+    transition: background-color .2s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tree-tools .control-icon { color: #e9c77a; }
+  .tree-tools .guide-label { display: block; color: inherit; font: inherit; letter-spacing: inherit; }
+  .tree-tools .button-content { gap: 4px; }
+  .fireworks-button .button-content > span:last-child { font-size: 12px; font-weight: 500; }
+  .tree-tools .countdown-text { color: #ffe09e; font-size: 12px; }
+  .tree-tools button:is([aria-expanded=true], [aria-pressed=true], :active) { background: #d4af372b; }
+  .tree-tools .magic-dock button > .wish-count {
+    display: block;
+    position: absolute;
+    left: calc(50% + 6px);
+    top: 1px;
+    padding: 2px 3px;
+    min-width: 14px;
+    background: #daba78;
+    color: #142117;
+    font: 600 10px/1 sans-serif;
+    letter-spacing: normal;
+  }
+  .guide-anchor > .guide-panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 10px);
+    background: #05140ff5;
+    z-index: 1;
+  }
+  .guide-panel[aria-hidden=false], .guide-panel > .custom-scrollbar {
+    max-height: calc(var(--screen) - var(--top) - var(--bottom) - var(--dock) - 120px);
+    overscroll-behavior: contain;
+  }
+  .guide-panel h2 button { padding: 8px 4px; }
+  .guide-panel .custom-scrollbar { padding: 12px 16px 18px; }
+
+  .invitation, .letter-viewer, .wish-viewer, .photo-viewer {
+    padding: var(--top) calc(var(--side) + 6px) var(--bottom);
+  }
+  .invitation > .group { max-height: 100%; overflow-y: auto; border-radius: 16px; }
+  .invitation .group > div:nth-child(2) { padding: 28px 18px; }
+  .invitation h1 { font-size: clamp(23px, 7vw, 34px); }
+  .invitation .uppercase { font-size: clamp(9px, 2.6vw, 12px); letter-spacing: .26em; }
+  .invitation .mt-5 { font-size: 13px; letter-spacing: .08em; gap: 4px; }
+  .letter-paper { max-height: calc(var(--screen) - var(--top) - var(--bottom) - 36px); }
+  .letter-paper > .relative { padding: 26px 21px; overflow-wrap: anywhere; }
+  .letter-paper h2 { font-size: 24px; line-height: 1.3; }
+  .letter-paper .whitespace-pre-line { font-size: 17px; line-height: 1.8; }
+  .letter-viewer button { right: -10px; top: -12px; width: 44px; height: 44px; }
+  .wish-viewer > .custom-scrollbar { max-height: 100%; overscroll-behavior: contain; }
+  .wish-viewer :is(input,textarea) { font-size: 16px; }
+  .photo-viewer { --photo-height: min(54vh, calc(var(--screen) - var(--top) - var(--bottom) - 276px)); }
+  .photo-viewer > .absolute.top-6 { top: var(--top); right: var(--side); }
+  .photo-viewer > button { bottom: var(--bottom); }
+  .photo-viewer > button:first-of-type { left: calc(50% - 60px); }
+  .photo-viewer > button:last-of-type { right: calc(50% - 60px); }
+  .photo-window, .photo-window img { min-height: 0; max-height: var(--photo-height); }
+  .photo-window { height: var(--photo-height); }
+  .photo-footer { margin-top: 10px; padding: 0; }
+  .photo-footer > p { font-size: 19px; line-height: 1.4; }
+  .photo-viewer .rotate-y-180.backface-hidden { padding: 16px; }
+  .photo-viewer .custom-scrollbar { align-items: flex-start; }
+}
+
+@media (max-height: 500px) {
+  .tree-stage { --top: calc(env(safe-area-inset-top, 0px) + 7px); --bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); --dock: 54px; }
+  .tree-title h1 { font-size: 19px; }
+  .tree-title > div { margin-top: 1px; }
+  .tree-tools .control-icon { height: 18px; }
+  .tree-tools .magic-dock button > .wish-count { top: 0; }
+  .invitation .group > div:nth-child(2) { padding: 16px; }
+  .invitation .mt-8 { margin-top: 12px; }
+  .invitation .mt-5 { margin-top: 10px; }
+  .invitation h1 { font-size: 22px; }
+  .photo-viewer { --photo-height: calc(var(--screen) - var(--top) - var(--bottom) - 113px); }
+  .photo-viewer .perspective-1200 { max-width: min(400px, calc(100% - 94px)); }
+  .photo-viewer > button { top: calc(50% - 22px); bottom: auto; }
+  .photo-viewer > button:first-of-type { left: var(--side); }
+  .photo-viewer > button:last-of-type { right: var(--side); }
+  .photo-viewer .backface-hidden { padding: 10px; }
+  .photo-footer > p { font-size: 16px; }
+  .gesture-panel { top: calc(var(--top) + 48px); right: calc(var(--side) + 50px); }
+  .gesture-panel > div { width: 148px; }
+}

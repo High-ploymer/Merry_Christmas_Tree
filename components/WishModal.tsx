@@ -105,7 +105,7 @@ export const WishModal: React.FC<WishModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in"
+      className="wish-viewer fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in"
       onClick={onClose}
     >
       <div className="absolute inset-0 bg-black/78 backdrop-blur-md"></div>

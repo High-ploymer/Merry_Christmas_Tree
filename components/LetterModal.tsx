@@ -25,7 +25,7 @@ export const LetterModal: React.FC<LetterModalProps> = ({ letter, onClose }) => 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in"
+      className="letter-viewer fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in"
       onClick={onClose}
     >
       {/* Backdrop with blur */}
@@ -54,7 +54,7 @@ export const LetterModal: React.FC<LetterModalProps> = ({ letter, onClose }) => 
 
         {/* Letter paper */}
         <div
-          className="relative bg-gradient-to-br from-[#FFFEF7] to-[#FFF8E7] rounded-lg shadow-2xl overflow-hidden"
+          className="letter-paper relative bg-gradient-to-br from-[#FFFEF7] to-[#FFF8E7] rounded-lg shadow-2xl overflow-hidden"
           style={{
             boxShadow: `0 25px 50px -12px rgba(0, 0, 0, 0.5), inset 0 0 100px rgba(212, 175, 55, 0.1)`,
           }}

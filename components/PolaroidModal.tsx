@@ -73,7 +73,7 @@ export const PolaroidModal: React.FC<PolaroidModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in ${
+      className={`photo-viewer fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in ${
         isGestureOnly ? 'pointer-events-none' : 'pointer-events-auto'
       }`}
       onClick={!isGestureOnly ? onClose : undefined}
@@ -137,7 +137,7 @@ export const PolaroidModal: React.FC<PolaroidModalProps> = ({
             </div>
 
             {/* Inner Photo Window - Adaptive Aspect Ratio without Cropping */}
-            <div className="relative w-full bg-[#141414] rounded-[2px] overflow-hidden flex items-center justify-center min-h-[260px] max-h-[56vh] shadow-inner">
+            <div className="photo-window relative w-full bg-[#141414] rounded-[2px] overflow-hidden flex items-center justify-center min-h-[260px] max-h-[56vh] shadow-inner">
               {photo.thumbUrl && !fullLoaded && (
                 <img
                   src={photo.thumbUrl}
@@ -162,7 +162,7 @@ export const PolaroidModal: React.FC<PolaroidModalProps> = ({
             </div>
 
             {/* Handwritten Caption & Date Footer */}
-            <div className="mt-4 md:mt-5 px-2 text-center">
+            <div className="photo-footer mt-4 md:mt-5 px-2 text-center">
               <p className="font-handwriting text-2xl md:text-[28px] text-[#2a231d] leading-snug tracking-wide break-words">
                 {photo.caption}
               </p>

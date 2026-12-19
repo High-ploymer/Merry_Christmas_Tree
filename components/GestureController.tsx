@@ -269,7 +269,7 @@ export const GestureController: React.FC<GestureControllerProps> = ({
         // 3. Closed Fist -> FORMED (Christmas Tree)
         closedFrames.current++;
         openFrames.current = 0;
-        setGestureStatus('✊ 握拳凝聚 · 璀璨圣诞树');
+        setGestureStatus('✊ 握拳凝聚 · 圣诞记忆之树');
 
         if (closedFrames.current > CONFIDENCE_THRESHOLD) {
           if (lastModeRef.current !== TreeMode.FORMED && !lockModeRef.current) {
@@ -332,7 +332,7 @@ export const GestureController: React.FC<GestureControllerProps> = ({
   if (!isEnabled) return null;
 
   return (
-    <div className="fixed top-20 right-6 z-[35] flex flex-col items-end pointer-events-auto font-serif">
+    <div className="gesture-panel fixed top-20 right-6 z-[35] flex flex-col items-end pointer-events-auto font-serif">
       <div className="w-56 md:w-64 rounded-xl overflow-hidden border border-[#D4AF37]/70 bg-black/80 backdrop-blur-md shadow-[0_10px_35px_rgba(0,0,0,0.75)]">
         {/* Mini Header Bar */}
         <div className="px-3 py-1.5 bg-black/70 border-b border-[#D4AF37]/30 flex items-center justify-between text-xs">

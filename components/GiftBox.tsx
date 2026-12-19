@@ -1,3 +1,4 @@
+import { ControlIcon } from './ControlIcon';
 import React, { useState } from 'react';
 
 interface GiftBoxProps {
@@ -13,9 +14,10 @@ export const GiftBox: React.FC<GiftBoxProps> = ({ onToggle, isOpen }) => {
   };
 
   return (
-    <div className="fixed bottom-7 right-7 z-[35] pointer-events-auto">
-      <div
-        className={`relative cursor-pointer transition-all duration-300 ${
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        className={`gift-button fixed bottom-7 right-7 z-[35] pointer-events-auto cursor-pointer transition-all duration-300 ${
           isHovered ? '-translate-y-1.5 scale-105' : 'scale-100'
         }`}
         onMouseEnter={() => setIsHovered(true)}
@@ -23,6 +25,8 @@ export const GiftBox: React.FC<GiftBoxProps> = ({ onToggle, isOpen }) => {
         onClick={handleClick}
         title={isOpen ? '收起圣诞信件' : '拆开圣诞惊喜信盒'}
       >
+        <ControlIcon name="gift" />
+        <span className="compact-label">{isOpen ? '收起' : '礼盒'}</span>
         <div className="relative w-16 h-16 flex items-center justify-center">
           <div className="relative w-14 h-14">
             {/* Box body */}
@@ -98,7 +102,6 @@ export const GiftBox: React.FC<GiftBoxProps> = ({ onToggle, isOpen }) => {
             {isOpen ? '收起信件' : '惊喜礼盒'}
           </span>
         </div>
-      </div>
-    </div>
+      </button>
   );
 };

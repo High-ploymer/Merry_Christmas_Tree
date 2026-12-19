@@ -12,6 +12,7 @@ import '@fontsource/dancing-script/700.css';
 import './index.css';
 
 import App from './App';
+import './mobile.css';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

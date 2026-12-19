@@ -1,8 +1,8 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useLayoutEffect } from 'react';
 import { Environment, OrbitControls, ContactShadows } from '@react-three/drei';
 import { EffectComposer, Bloom, Vignette, Noise } from '@react-three/postprocessing';
 import { BlendFunction } from 'postprocessing';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Foliage } from './Foliage';
 import { Ornaments } from './Ornaments';
 import { Polaroids } from './Polaroids';
@@ -40,6 +40,20 @@ export const Experience: React.FC<ExperienceProps> = ({
   autoRotate = true,
   musicPulse = 0,
 }) => {
+  const { camera, size } = useThree();
+  const compact = size.width < 960 || size.height <= 500;
+  // The formed tree extends from -5 to +9. Center it between the title and dock.
+  const targetY = compact ? 1.4 : 4;
+  useLayoutEffect(() => {
+    if (!size.width || !size.height) return;
+    // At the default distance the visible height is 2 * 28 * tan(45° / 2).
+    // Adjust the projection on rotation without resetting the user's pinch distance.
+    const span = 2 * 28 * Math.tan(Math.PI / 8);
+    const freeHeight = Math.max(0.42, 1 - (size.height <= 500 ? 130 : 168) / size.height);
+    camera.zoom = compact ? Math.min(1, span * size.width / size.height / 12.2, span * freeHeight / 16.2) : 1;
+    camera.updateProjectionMatrix();
+  }, [camera, compact, size.width, size.height]);
+
   const controlsRef = useRef<any>(null);
   const desiredZoomRef = useRef<number | null>(zoomLevel);
   const lastPropZoomRef = useRef<number>(zoomLevel);
@@ -56,7 +70,6 @@ export const Experience: React.FC<ExperienceProps> = ({
     const controls = controlsRef.current;
     if (!controls) return;
 
-    const targetY = 4;
     let currentDistance = controls.getDistance();
 
     // Smoothly apply button-requested zoom without fighting mouse wheel zoom
@@ -116,7 +129,7 @@ export const Experience: React.FC<ExperienceProps> = ({
     <>
       <OrbitControls
         ref={controlsRef}
-        target={[0, 4, 0]}
+        target={[0, targetY, 0]}
         enablePan={false}
         minPolarAngle={Math.PI / 4.4}
         maxPolarAngle={Math.PI / 1.78}

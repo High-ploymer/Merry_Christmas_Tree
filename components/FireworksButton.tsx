@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { ControlIcon } from './ControlIcon';
 import { TreeMode } from '../types';
+import { createPortal } from 'react-dom';
 import './FireworksButton.css';
 
 interface TrailPoint {
@@ -425,8 +427,9 @@ export const FireworksButton: React.FC<FireworksButtonProps> = ({
 
   return (
     <>
-      {mode === TreeMode.FORMED && (
+      {(mode === TreeMode.FORMED || isActive) && (
         <button
+          aria-pressed={isActive}
           onClick={handleClick}
           className={`fireworks-button ${isActive ? 'active' : ''}`}
           title={isActive ? '停止烟花' : '点亮香槟金烟花秀'}
@@ -441,6 +444,7 @@ export const FireworksButton: React.FC<FireworksButtonProps> = ({
             </div>
           ) : (
             <div className="button-content">
+              <ControlIcon name="fireworks" />
               <span className="text-xl leading-none">🎆</span>
               <span className="text-[10px] font-serif font-bold tracking-wider">烟花</span>
             </div>
@@ -449,7 +453,7 @@ export const FireworksButton: React.FC<FireworksButtonProps> = ({
       )}
 
       {/* Canvas always mounted so gesture heart/meteor bursts work in any mode */}
-      <canvas ref={canvasRef} className="fireworks-canvas" />
+      {createPortal(<canvas ref={canvasRef} className="fireworks-canvas" />, document.body)}
     </>
   );
 };
