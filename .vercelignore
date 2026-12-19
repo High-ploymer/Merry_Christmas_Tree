@@ -1,6 +1,7 @@
 node_modules
+dist
+public/wasm
 .git
 *.log
 .env.local
 .DS_Store
-

@@ -78,6 +78,19 @@ const PolaroidItem: React.FC<{
   const [error, setError] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [imageAspect, setImageAspect] = useState(1);
+  const [fontReady, setFontReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (typeof document !== 'undefined' && (document as any).fonts?.ready) {
+      (document as any).fonts.ready.then(() => {
+        if (active) setFontReady(true);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const textureUrl = data.photo.thumbUrl || data.photo.url;
 
@@ -114,10 +127,10 @@ const PolaroidItem: React.FC<{
     };
   }, [textureUrl, data.photo.url]);
 
-  // Re-generate 3D Chinese caption texture dynamically whenever caption/date changes
+  // Re-generate 3D Chinese caption texture dynamically whenever caption/date changes or webfont finishes loading
   const captionTexture = useMemo(
     () => createCaptionTexture(data.photo.caption, data.photo.date, error),
-    [data.photo.caption, data.photo.date, error]
+    [data.photo.caption, data.photo.date, error, fontReady]
   );
 
   useEffect(() => {

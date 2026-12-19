@@ -138,8 +138,8 @@ export const Experience: React.FC<ExperienceProps> = ({
       {/* Atmospheric Fog for Depth */}
       <fog attach="fog" args={['#020a06', 36, 98]} />
 
-      {/* Luxury Lighting with Gentle Music Pulse */}
-      <Environment preset="lobby" background={false} blur={0.8} />
+      {/* Luxury Lighting with Gentle Music Pulse (100% local HDR, zero external CDN dependency) */}
+      <Environment files="/hdri/st_fagans_interior_1k.hdr" background={false} blur={0.8} />
 
       <ambientLight intensity={0.24 + musicPulse * 0.05} color="#064e2c" />
       <spotLight

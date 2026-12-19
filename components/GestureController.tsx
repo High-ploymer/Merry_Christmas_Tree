@@ -68,9 +68,8 @@ export const GestureController: React.FC<GestureControllerProps> = ({
       setGestureStatus('正在加载手势模型...');
 
       try {
-        const vision = await FilesetResolver.forVisionTasks(
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm'
-        );
+        // Load MediaPipe WASM directly from local /wasm directory (zero external CDN dependency)
+        const vision = await FilesetResolver.forVisionTasks('/wasm');
         if (isCancelled) return;
 
         handLandmarker = await HandLandmarker.createFromOptions(vision, {

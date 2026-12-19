@@ -1,7 +1,35 @@
 import path from 'path';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
+
+// Automatically sync MediaPipe WASM runtime from node_modules into public/wasm
+// so hand gesture recognition loads 100% from local same-origin without external CDNs
+function copyMediaPipeWasmPlugin(): Plugin {
+  const copyWasm = () => {
+    const srcDir = path.resolve(__dirname, 'node_modules/@mediapipe/tasks-vision/wasm');
+    const destDir = path.resolve(__dirname, 'public/wasm');
+    if (!fs.existsSync(srcDir)) return;
+    fs.mkdirSync(destDir, { recursive: true });
+    for (const file of fs.readdirSync(srcDir)) {
+      const srcFile = path.join(srcDir, file);
+      const destFile = path.join(destDir, file);
+      if (!fs.existsSync(destFile) || fs.statSync(srcFile).size !== fs.statSync(destFile).size) {
+        fs.copyFileSync(srcFile, destFile);
+      }
+    }
+  };
+
+  return {
+    name: 'copy-mediapipe-wasm',
+    buildStart() {
+      copyWasm();
+    },
+    configureServer() {
+      copyWasm();
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
@@ -37,7 +65,7 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    plugins: [react()],
+    plugins: [react(), copyMediaPipeWasmPlugin()],
     define: {
       'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
       'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
