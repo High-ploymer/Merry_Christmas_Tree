@@ -5,3 +5,14 @@ public/wasm
 *.log
 .env.local
 .DS_Store
+
+# Local development and machine-only configuration
+*.pem
+*.key
+*.p12
+*.pfx
+.certs/
+.env
+.env.*
+.npmrc
+.claude/

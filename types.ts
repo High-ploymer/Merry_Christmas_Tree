@@ -26,6 +26,7 @@ export interface PhotoItem {
 }
 
 export interface WishItem {
+  canDelete?: boolean; // Set by the API for cloud wishes only.
   id: string;
   text: string;
   author: string;

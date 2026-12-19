@@ -1,5 +1,5 @@
 import path from 'path';
-import { defineConfig, loadEnv, Plugin } from 'vite';
+import { defineConfig, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 
@@ -32,20 +32,26 @@ function copyMediaPipeWasmPlugin(): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, '.', '');
-  const hasHttpsCerts =
-    fs.existsSync('./localhost+1-key.pem') && fs.existsSync('./localhost+1.pem');
+  // Only explicitly provisioned, untracked local credentials may enable HTTPS.
+  const localTLS = mode === 'local-https';
+  if (localTLS && (!fs.existsSync('.certs/dev-key.pem') || !fs.existsSync('.certs/dev.pem'))) {
+    throw new Error('请为本机单独生成 .certs/dev-key.pem 和 .certs/dev.pem，或使用 npm run dev。');
+  }
 
   return {
     base: '/',
     server: {
       port: 3010,
-      host: '0.0.0.0',
-      ...(hasHttpsCerts
+      host: '127.0.0.1',
+      cors: false,
+      fs: {
+        deny: ['.env', '.env.*', '*.{crt,pem,key,p12,pfx}', '**/.git/**', '**/.certs/**', '**/.vercel/**', '**/.claude/**', '**/.npmrc'],
+      },
+      ...(localTLS
         ? {
             https: {
-              key: fs.readFileSync('./localhost+1-key.pem'),
-              cert: fs.readFileSync('./localhost+1.pem'),
+              key: fs.readFileSync('.certs/dev-key.pem'),
+              cert: fs.readFileSync('.certs/dev.pem'),
             },
           }
         : {}),
@@ -66,10 +72,6 @@ export default defineConfig(({ mode }) => {
       },
     },
     plugins: [react(), copyMediaPipeWasmPlugin()],
-    define: {
-      'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-      'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

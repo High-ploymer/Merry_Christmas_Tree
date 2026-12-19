@@ -157,10 +157,13 @@ export async function pushRemoteWish(wish: WishItem): Promise<WishItem | null> {
   return null;
 }
 
-export async function deleteRemoteWish(id: string): Promise<void> {
+export async function deleteRemoteWish(id: string): Promise<boolean> {
   try {
-    await fetch(`/api/wishes?id=${encodeURIComponent(id)}`, {
+    const response = await fetch(`/api/wishes?id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
-  } catch {}
+    return response.ok;
+  } catch {
+    return false;
+  }
 }

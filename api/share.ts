@@ -1,3 +1,4 @@
+import { start, validShare } from './_lib/security.js';
 const KV_NAMESPACE_ID = process.env.CLOUDFLARE_KV_NAMESPACE_ID || '';
 const KV_API_TOKEN = process.env.CLOUDFLARE_KV_API_TOKEN || '';
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || '';
@@ -23,53 +24,25 @@ async function getFromKV(shareId: string): Promise<{ images: string[]; createdAt
     }
 
     return await response.json();
-  } catch (error) {
-    console.error('KV retrieval error:', error);
-    return null;
+  } catch {
+    throw new Error('Storage unavailable');
   }
 }
 
 export default async function handler(req: any, res: any) {
-  // Enable CORS
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') {
-    res.status(200).end();
-    return;
+  if (!start(req, res, ['GET'])) return;
+  const id = req.query?.id;
+  if (!validShare(id)) return res.status(400).json({error:'Invalid share ID'});
+  if (!(KV_NAMESPACE_ID && KV_API_TOKEN && CLOUDFLARE_ACCOUNT_ID)) {
+    return res.status(503).json({error:'Share unavailable'});
   }
-
-  if (req.method !== 'GET') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
-
   try {
-    const { id } = req.query;
-
-    if (!id || typeof id !== 'string') {
-      return res.status(400).json({ error: 'Share ID is required' });
-    }
-
-    // Retrieve share data from KV
     const shareData = await getFromKV(id);
-
-    if (!shareData) {
-      return res.status(404).json({ error: 'Share not found or expired' });
+    if (!shareData || !Array.isArray(shareData.images)) {
+      return res.status(404).json({ error:'Share not found or expired' });
     }
-
-    return res.status(200).json({
-      success: true,
-      images: shareData.images,
-      createdAt: shareData.createdAt,
-    });
-  } catch (error: any) {
-    console.error('Share retrieval error:', error);
-    return res.status(500).json({ 
-      error: 'Failed to retrieve share', 
-      message: error.message 
-    });
+    return res.status(200).json({success:true, images:shareData.images, createdAt:shareData.createdAt});
+  } catch {
+    return res.status(500).json({error:'Failed to retrieve share'});
   }
 }
-

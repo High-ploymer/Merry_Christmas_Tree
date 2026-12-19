@@ -155,10 +155,10 @@ export default function App() {
       if (mounted) setWishes(local);
 
       const remote = await fetchRemoteWishes();
-      if (mounted && remote && remote.length > 0) {
+      if (mounted && remote !== null) {
         // Merge unique wishes by id so neither seed/local nor remote wishes are lost
         const mergedMap = new Map<string, WishItem>();
-        local.forEach((w) => mergedMap.set(w.id, w));
+        local.filter(w => w.canDelete === undefined).forEach(w => mergedMap.set(w.id, w));
         remote.forEach((w) => mergedMap.set(w.id, w));
         const merged = Array.from(mergedMap.values());
         setWishes(merged);
@@ -223,7 +223,7 @@ export default function App() {
 
     // Non-blocking sync to cloud if Cloudflare KV/R2 is configured
     pushRemoteWish(newWish).then((remoteSaved) => {
-      if (remoteSaved && remoteSaved.imageUrl !== newWish.imageUrl) {
+      if (remoteSaved) {
         setWishes((prev) => {
           const updated = prev.map((w) => (w.id === newWish.id ? remoteSaved : w));
           saveLocalWishes(updated);
@@ -242,13 +242,18 @@ export default function App() {
     );
   };
 
-  const handleDeleteWish = (id: string) => {
+  const handleDeleteWish = async (id: string) => {
+    const wish = wishes.find(w => w.id === id);
+    if (!wish || wish.canDelete === false) return;
+    if (wish.canDelete && !(await deleteRemoteWish(id))) {
+      showToast('未能撤回云端愿望，请稍后重试');
+      return;
+    }
     setWishes((prev) => {
       const updated = prev.filter((w) => w.id !== id);
       saveLocalWishes(updated);
       return updated;
     });
-    deleteRemoteWish(id);
     showToast('已摘下该许愿星');
   };
 
@@ -403,7 +408,7 @@ export default function App() {
         viewingWish={viewingWish}
         existingCount={wishes.length}
         onAddWish={handleAddWish}
-        onDeleteWish={handleDeleteWish}
+        onDeleteWish={viewingWish?.canDelete === false ? undefined : handleDeleteWish}
         onSwitchToCreate={() => setViewingWish(null)}
         onClose={() => setIsWishModalOpen(false)}
       />

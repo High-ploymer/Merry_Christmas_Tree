@@ -1,3 +1,4 @@
+import { start, uploadAllowed, validShare } from './_lib/security.js';
 const KV_NAMESPACE_ID = process.env.CLOUDFLARE_KV_NAMESPACE_ID || '';
 const KV_API_TOKEN = process.env.CLOUDFLARE_KV_API_TOKEN || '';
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || '';
@@ -27,46 +28,24 @@ async function storeInKV(shareId: string, imageUrls: string[]): Promise<void> {
 }
 
 export default async function handler(req: any, res: any) {
-  // Enable CORS
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') {
-    res.status(200).end();
-    return;
+  if (!start(req, res, ['POST'])) return;
+  if (!uploadAllowed(req)) return res.status(403).json({ error: 'Forbidden' });
+  const root = process.env.R2_PUBLIC_URL?.replace(/\/+$/, '');
+  if (!(KV_NAMESPACE_ID && KV_API_TOKEN && CLOUDFLARE_ACCOUNT_ID && root?.startsWith('https://'))) {
+    return res.status(503).json({error:'Upload unavailable'});
   }
-
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
+  const { shareId, imageUrls } = req.body || {};
+  if (!validShare(shareId) || !Array.isArray(imageUrls) || !imageUrls.length ||
+      imageUrls.length > 22 || !imageUrls.every((url, i) => url === root + '/' + shareId + '/' + i + '.jpg')) {
+    return res.status(400).json({error:'Invalid upload data'});
   }
-
   try {
-    const { shareId, imageUrls } = req.body;
-
-    if (!shareId || !imageUrls || !Array.isArray(imageUrls)) {
-      return res.status(400).json({ error: 'Invalid request data' });
-    }
-
-    // Store share data in KV with 30-day expiration
     await storeInKV(shareId, imageUrls);
-
-    // Return share link
-    const shareLink = `${req.headers.origin || 'https://your-app.vercel.app'}/?share=${shareId}`;
-
     return res.status(200).json({
-      success: true,
-      shareId,
-      shareLink,
-      imageCount: imageUrls.length,
+      success:true, shareId, shareLink:'https://merrychristmas.love/?share=' + shareId,
+      imageCount:imageUrls.length,
     });
-  } catch (error: any) {
-    console.error('Complete upload error:', error);
-    return res.status(500).json({ 
-      error: 'Failed to complete upload', 
-      message: error.message 
-    });
+  } catch {
+    return res.status(500).json({error:'Failed to complete upload'});
   }
 }
-

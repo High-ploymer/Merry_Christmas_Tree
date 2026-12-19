@@ -27,3 +27,14 @@ dist-ssr
 .vercel
 .env*.local
 public/wasm
+
+# Local development and machine-only configuration
+*.pem
+*.key
+*.p12
+*.pfx
+.certs/
+.env
+.env.*
+.npmrc
+.claude/

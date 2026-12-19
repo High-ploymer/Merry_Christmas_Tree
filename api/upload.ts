@@ -1,3 +1,4 @@
+import { start, uploadAllowed, jpeg } from './_lib/security.js';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { nanoid } from 'nanoid';
 
@@ -16,13 +17,6 @@ const KV_NAMESPACE_ID = process.env.CLOUDFLARE_KV_NAMESPACE_ID || '';
 const KV_API_TOKEN = process.env.CLOUDFLARE_KV_API_TOKEN || '';
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || '';
 const R2_PUBLIC_URL = process.env.R2_PUBLIC_URL || ''; // R2 bucket public URL
-
-// Helper function to compress and convert image to JPEG
-async function compressImage(base64Data: string): Promise<Buffer> {
-  // Remove data URL prefix
-  const base64Image = base64Data.replace(/^data:image\/\w+;base64,/, '');
-  return Buffer.from(base64Image, 'base64');
-}
 
 // Helper function to store data in Cloudflare KV
 async function storeInKV(shareId: string, imageUrls: string[]): Promise<void> {
@@ -49,31 +43,19 @@ async function storeInKV(shareId: string, imageUrls: string[]): Promise<void> {
 }
 
 export default async function handler(req: any, res: any) {
-  // Enable CORS
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') {
-    res.status(200).end();
-    return;
+  if (!start(req, res, ['POST'])) return;
+  if (!uploadAllowed(req)) return res.status(403).json({ error: 'Forbidden' });
+  if (!(KV_NAMESPACE_ID && KV_API_TOKEN && CLOUDFLARE_ACCOUNT_ID && R2_PUBLIC_URL &&
+      process.env.CLOUDFLARE_R2_ACCESS_KEY_ID && process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY)) {
+    return res.status(503).json({ error: 'Upload unavailable' });
   }
-
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
-
   try {
-    const { images } = req.body;
-
-    if (!images || !Array.isArray(images) || images.length === 0) {
-      return res.status(400).json({ error: 'No images provided' });
+    const { images } = req.body || {};
+    if (!Array.isArray(images) || !images.length || images.length > 22) {
+      return res.status(400).json({ error: 'Invalid image count' });
     }
-
-    if (images.length > 22) {
-      return res.status(400).json({ error: 'Maximum 22 images allowed' });
-    }
+    const buffers = images.map(jpeg);
+    if (buffers.some(b => !b)) return res.status(400).json({ error: 'JPEG required' });
 
     // Generate unique share ID
     const shareId = nanoid(8);
@@ -81,8 +63,7 @@ export default async function handler(req: any, res: any) {
 
     // Upload all images to R2
     for (let i = 0; i < images.length; i++) {
-      const imageData = images[i];
-      const imageBuffer = await compressImage(imageData);
+      const imageBuffer = buffers[i]!;
 
       // Generate unique filename
       const filename = `${shareId}/${i}.jpg`;
@@ -107,7 +88,7 @@ export default async function handler(req: any, res: any) {
     await storeInKV(shareId, imageUrls);
 
     // Return share link
-    const shareLink = `${req.headers.origin || 'https://your-app.vercel.app'}/?share=${shareId}`;
+    const shareLink = `https://merrychristmas.love/?share=${shareId}`;
 
     return res.status(200).json({
       success: true,
@@ -115,12 +96,7 @@ export default async function handler(req: any, res: any) {
       shareLink,
       imageCount: imageUrls.length,
     });
-  } catch (error: any) {
-    console.error('Upload error:', error);
-    return res.status(500).json({ 
-      error: 'Failed to upload images', 
-      message: error.message 
-    });
+  } catch {
+    return res.status(500).json({ error: 'Failed to upload images' });
   }
 }
-
