@@ -9,6 +9,7 @@
     "dev:vercel": "vercel dev",
     "build": "vite build",
     "preview": "vite preview",
+    "thumbs": "mkdir -p public/photos/thumbs && for f in public/photos/photo*.jpg; do [ -f \"$f\" ] && sips -Z 640 \"$f\" --out \"public/photos/thumbs/$(basename \"$f\")\" >/dev/null 2>&1 || true; done",
     "deploy": "./deploy.sh",
     "download-model": "node scripts/download-model.js",
     "postinstall": "npm run download-model"

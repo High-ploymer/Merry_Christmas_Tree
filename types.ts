@@ -15,3 +15,23 @@ export interface ParticleData {
   speed: number;
   color: string;
 }
+
+export interface PhotoItem {
+  id: number;
+  url: string;
+  thumbUrl?: string;
+  caption: string;
+  date?: string;
+  backNote?: string;
+}
+
+export interface WishItem {
+  id: string;
+  text: string;
+  author: string;
+  color: string;
+  createdAt: string;
+  position: [number, number, number];
+  imageUrl?: string;
+  imageCaption?: string;
+}

@@ -1,5 +1,4 @@
-
-import React, { useState, Suspense, useEffect } from 'react';
+import React, { useState, Suspense, useEffect, useCallback } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Loader } from '@react-three/drei';
 import { Experience } from './components/Experience';
@@ -9,36 +8,56 @@ import { FireworksButton } from './components/FireworksButton';
 import { ZoomControls } from './components/ZoomControls';
 import { LettersOverlay } from './components/LettersOverlay';
 import { GiftBox } from './components/GiftBox';
-import { TreeMode } from './types';
+import { PolaroidModal } from './components/PolaroidModal';
+import { IntroCurtain } from './components/IntroCurtain';
+import { WishModal } from './components/WishModal';
+import { soundEngine } from './utils/soundEngine';
+import {
+  loadLocalWishes,
+  saveLocalWishes,
+  fetchRemoteWishes,
+  pushRemoteWish,
+  deleteRemoteWish,
+} from './utils/wishStorage';
+import { PhotoItem, TreeMode, WishItem } from './types';
 
-// Simple Error Boundary to catch 3D resource loading errors (like textures)
-class ErrorBoundary extends React.Component<{children: React.ReactNode}, {hasError: boolean}> {
+const DEFAULT_SEED_WISHES: WishItem[] = [
+  {
+    id: 'seed-wish-1',
+    text: '愿岁岁常欢愉，万事皆胜意，我们永远拥有热泪盈眶的勇气与温暖。',
+    author: '圣诞树守护星',
+    color: '#FFD700',
+    createdAt: '2026.12.25',
+    position: [1.65, 8.2, 1.35],
+  },
+];
+
+class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
   constructor(props: any) {
     super(props);
     this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError(error: any) {
+  static getDerivedStateFromError() {
     return { hasError: true };
   }
 
   componentDidCatch(error: any, errorInfo: any) {
-    console.error("Error loading 3D scene:", error, errorInfo);
+    console.error('Error loading 3D scene:', error, errorInfo);
   }
 
   render() {
     if (this.state.hasError) {
-      // You can customize this fallback UI
       return (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 text-[#D4AF37] font-serif p-8 text-center">
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/85 text-[#D4AF37] font-serif p-8 text-center">
           <div>
-            <h2 className="text-2xl mb-2">出错了</h2>
-            <p className="opacity-70">资源加载失败（可能是缺少图片）。请检查控制台获取详细信息。</p>
-            <button 
+            <h2 className="text-2xl mb-2">场景加载遇到了一点小问题</h2>
+            <p className="opacity-70">请点击重试刷新 3D 圣诞树资源。</p>
+            <button
               onClick={() => this.setState({ hasError: false })}
-              className="mt-4 px-4 py-2 border border-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-colors"
+              className="mt-4 px-5 py-2 rounded-full border border-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-colors"
             >
-              重试
+              重新点亮
             </button>
           </div>
         </div>
@@ -49,104 +68,214 @@ class ErrorBoundary extends React.Component<{children: React.ReactNode}, {hasErr
   }
 }
 
+function buildFallbackPhotos(): PhotoItem[] {
+  return Array.from({ length: 22 }, (_, idx) => {
+    const num = idx + 1;
+    return {
+      id: num,
+      url: `/photos/photo${num}.jpg`,
+      thumbUrl: `/photos/thumbs/photo${num}.jpg`,
+      caption: `圣诞记忆 · 第 ${num} 帧`,
+      date: `Memory · ${String(num).padStart(2, '0')}`,
+      backNote: '',
+    };
+  });
+}
+
 export default function App() {
-  const [mode, setMode] = useState<TreeMode>(TreeMode.FORMED);
-  const [handPosition, setHandPosition] = useState<{ x: number; y: number; detected: boolean }>({ x: 0.5, y: 0.5, detected: false });
-  const [uploadedPhotos, setUploadedPhotos] = useState<string[]>([]);
-  const [isLoadingShare, setIsLoadingShare] = useState(false);
+  // Start in CHAOS behind the wax-seal intro curtain; crystallizes into FORMED when opened!
+  const [hasStarted, setHasStarted] = useState(false);
+  const [mode, setMode] = useState<TreeMode>(TreeMode.CHAOS);
+
+  const [photos, setPhotos] = useState<PhotoItem[]>([]);
+  const [wishes, setWishes] = useState<WishItem[]>(DEFAULT_SEED_WISHES);
+
+  const [handPosition, setHandPosition] = useState<{ x: number; y: number; detected: boolean }>({
+    x: 0.5,
+    y: 0.5,
+    detected: false,
+  });
+  const [isGestureEnabled, setIsGestureEnabled] = useState(false);
   const [twoHandsDetected, setTwoHandsDetected] = useState(false);
-  const [closestPhoto, setClosestPhoto] = useState<string | null>(null);
-  const [zoomLevel, setZoomLevel] = useState(28); // Default zoom level - xa hơn để cây nhỏ hơn ban đầu
+  const [closestPhotoIndex, setClosestPhotoIndex] = useState<number | null>(null);
+  const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null);
+
+  // Wish Modal state
+  const [isWishModalOpen, setIsWishModalOpen] = useState(false);
+  const [viewingWish, setViewingWish] = useState<WishItem | null>(null);
+
+  // Audio & Atmosphere state
+  const [isMusicPlaying, setIsMusicPlaying] = useState(false);
+  const [musicPulse, setMusicPulse] = useState(0);
+  const [zoomLevel, setZoomLevel] = useState(28);
   const [isFireworksActive, setIsFireworksActive] = useState(false);
-  const [lockMode, setLockMode] = useState(false); // Lock mode during fireworks
-  const [isGiftBoxOpen, setIsGiftBoxOpen] = useState(false); // Gift box state
-  const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null); // For click-to-view photos
+  const [specialBurstSignal, setSpecialBurstSignal] = useState(0);
+  const [lockMode, setLockMode] = useState(false);
+  const [isGiftBoxOpen, setIsGiftBoxOpen] = useState(false);
+  const [toastText, setToastText] = useState<string | null>(null);
 
-  // Load photos from public/photos directory on mount
+  const showToast = useCallback((msg: string) => {
+    setToastText(msg);
+    setTimeout(() => {
+      setToastText((curr) => (curr === msg ? null : curr));
+    }, 2800);
+  }, []);
+
+  // Load author's pre-written photos & captions directly from public/photos/photos.json
   useEffect(() => {
-    const loadPhotosFromDirectory = async () => {
-      setIsLoadingShare(true);
-
+    const loadPhotosConfig = async () => {
       try {
-        // Directly generate photo URLs without checking existence
-        // This avoids CORS issues with fetch in production
-        const photoUrls: string[] = [];
-        const maxPhotos = 22; // Maximum number of photos
+        // Clear any legacy localStorage draft so edits to photos.json always reflect immediately
+        try {
+          localStorage.removeItem('merry_christmas_tree_photos_v2');
+        } catch {}
 
-        for (let i = 1; i <= maxPhotos; i++) {
-          // Assume photos exist as photo1.jpg, photo2.jpg, etc.
-          const photoPath = `/photos/photo${i}.jpg`;
-          photoUrls.push(photoPath);
+        const res = await fetch(`/photos/photos.json?t=${Date.now()}`);
+        if (res.ok) {
+          const data: PhotoItem[] = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            setPhotos(data);
+            return;
+          }
         }
-
-        console.log(`Generated ${photoUrls.length} photo URLs`);
-        console.log('First few URLs:', photoUrls.slice(0, 3));
-
-        // Test if images can be loaded
-        const testImage = new Image();
-        testImage.onload = () => console.log('✅ Test image loaded successfully');
-        testImage.onerror = () => console.log('❌ Test image failed to load');
-        testImage.src = photoUrls[0];
-
-        setUploadedPhotos(photoUrls);
-      } catch (error) {
-        console.error('Error setting up photos:', error);
-      } finally {
-        setIsLoadingShare(false);
+        setPhotos(buildFallbackPhotos());
+      } catch {
+        setPhotos(buildFallbackPhotos());
       }
     };
 
-    loadPhotosFromDirectory();
+    loadPhotosConfig();
   }, []);
 
+  // Load persisted wishes (IndexedDB + optional Cloudflare KV/R2 sync)
+  useEffect(() => {
+    let mounted = true;
+    const initWishes = async () => {
+      const local = await loadLocalWishes(DEFAULT_SEED_WISHES);
+      if (mounted) setWishes(local);
+
+      const remote = await fetchRemoteWishes();
+      if (mounted && remote && remote.length > 0) {
+        // Merge unique wishes by id so neither seed/local nor remote wishes are lost
+        const mergedMap = new Map<string, WishItem>();
+        local.forEach((w) => mergedMap.set(w.id, w));
+        remote.forEach((w) => mergedMap.set(w.id, w));
+        const merged = Array.from(mergedMap.values());
+        setWishes(merged);
+        saveLocalWishes(merged);
+      }
+    };
+    initWishes();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Subscribe to music-box beat for subtle 3D tree light breathing
+  useEffect(() => {
+    return soundEngine.subscribeBeat((pulse) => {
+      setMusicPulse(pulse);
+    });
+  }, []);
+
+  // Open wax-seal intro card -> start music box & crystallize golden stardust into Christmas tree
+  const handleStartExperience = () => {
+    setHasStarted(true);
+    setMode(TreeMode.FORMED);
+    soundEngine.playChime();
+    setTimeout(() => {
+      soundEngine.startBgm();
+      setIsMusicPlaying(true);
+    }, 350);
+  };
+
+  const handleToggleMusic = () => {
+    const playing = soundEngine.toggleBgm();
+    setIsMusicPlaying(playing);
+  };
+
   const toggleMode = () => {
-    setMode((prev) => (prev === TreeMode.FORMED ? TreeMode.CHAOS : TreeMode.FORMED));
+    soundEngine.playChime();
+    setMode((prev) => {
+      const next = prev === TreeMode.FORMED ? TreeMode.CHAOS : TreeMode.FORMED;
+      showToast(
+        next === TreeMode.CHAOS
+          ? '🌌 已展开「漫天拍立得记忆星云」'
+          : '🎄 星尘已凝聚回「圣诞记忆之树」'
+      );
+      return next;
+    });
   };
 
-  const handleHandPosition = (x: number, y: number, detected: boolean) => {
-    setHandPosition({ x, y, detected });
+  const handleTriggerHeartMeteor = useCallback(() => {
+    soundEngine.playChime();
+    setSpecialBurstSignal((n) => n + 1);
+    showToast('💫 心形烟花与金色流星雨已绽放！');
+  }, [showToast]);
+
+  const handleAddWish = (newWish: WishItem) => {
+    soundEngine.playChime();
+    setWishes((prev) => {
+      const updated = [...prev, newWish];
+      saveLocalWishes(updated);
+      return updated;
+    });
+
+    // Non-blocking sync to cloud if Cloudflare KV/R2 is configured
+    pushRemoteWish(newWish).then((remoteSaved) => {
+      if (remoteSaved && remoteSaved.imageUrl !== newWish.imageUrl) {
+        setWishes((prev) => {
+          const updated = prev.map((w) => (w.id === newWish.id ? remoteSaved : w));
+          saveLocalWishes(updated);
+          return updated;
+        });
+      }
+    });
+
+    if (mode !== TreeMode.FORMED) {
+      setMode(TreeMode.FORMED);
+    }
+    showToast(
+      newWish.imageUrl
+        ? '🌟 带着拍立得照片的许愿星正飞向圣诞树梢！'
+        : '🌟 你的许愿星正飞向圣诞树梢！'
+    );
   };
 
-  const handleTwoHandsDetected = (detected: boolean) => {
-    setTwoHandsDetected(detected);
-  };
-
-  const handleClosestPhotoChange = (photoUrl: string | null) => {
-    setClosestPhoto(photoUrl);
-  };
-
-  const handlePhotoClick = (photoUrl: string) => {
-    setSelectedPhoto(photoUrl);
-  };
-
-  const handleClosePhotoView = () => {
-    setSelectedPhoto(null);
-  };
-
-  const handlePhotosUpload = (photos: string[]) => {
-    setUploadedPhotos(photos);
-  };
-
-  const handleFireworksActiveChange = (isActive: boolean) => {
-    console.log('[App] Fireworks active change:', isActive);
-    setIsFireworksActive(isActive);
-    setLockMode(isActive); // Lock mode when fireworks are active, unlock when stopped
-  };
-
-  const handleZoomChange = (level: number) => {
-    setZoomLevel(level);
+  const handleDeleteWish = (id: string) => {
+    setWishes((prev) => {
+      const updated = prev.filter((w) => w.id !== id);
+      saveLocalWishes(updated);
+      return updated;
+    });
+    deleteRemoteWish(id);
+    showToast('已摘下该许愿星');
   };
 
   const handleGiftBoxToggle = (isOpen: boolean) => {
+    soundEngine.playPaperFlip();
     setIsGiftBoxOpen(isOpen);
+    if (isOpen) {
+      showToast('🎁 惊喜信盒已开启，点击环绕树身的火漆信封阅读');
+    }
   };
 
+  const handleFireworksActiveChange = (isActive: boolean) => {
+    setIsFireworksActive(isActive);
+    setLockMode(isActive);
+  };
+
+  const isAnyModalOpen =
+    !hasStarted ||
+    selectedPhotoIndex !== null ||
+    isWishModalOpen;
+
   return (
-    <div className="w-full h-screen relative bg-gradient-to-b from-black via-[#001a0d] to-[#0a2f1e]">
+    <div className="w-full h-screen relative bg-gradient-to-b from-[#010503] via-[#02170d] to-[#08291b] overflow-hidden">
       <ErrorBoundary>
         <Canvas
           dpr={[1, 2]}
-          camera={{ position: [0, 4, 20], fov: 45 }}
+          camera={{ position: [0, 4, 24], fov: 45 }}
           gl={{ antialias: false, stencil: false, alpha: false }}
           shadows
         >
@@ -154,126 +283,131 @@ export default function App() {
             <Experience
               mode={mode}
               handPosition={handPosition}
-              uploadedPhotos={uploadedPhotos}
+              photos={photos}
+              wishes={wishes}
               twoHandsDetected={twoHandsDetected}
-              onClosestPhotoChange={handleClosestPhotoChange}
-              onPhotoClick={handlePhotoClick}
+              onClosestPhotoChange={setClosestPhotoIndex}
+              onPhotoClick={(idx) => {
+                soundEngine.playPaperFlip();
+                setSelectedPhotoIndex(idx);
+              }}
+              onSelectWish={(wish) => {
+                soundEngine.playChime();
+                setViewingWish(wish);
+                setIsWishModalOpen(true);
+              }}
               zoomLevel={zoomLevel}
+              onZoomSync={setZoomLevel}
+              autoRotate={!isAnyModalOpen && !isGiftBoxOpen}
+              musicPulse={musicPulse}
             />
           </Suspense>
         </Canvas>
       </ErrorBoundary>
 
       <Loader
-        containerStyles={{ background: '#000' }}
-        innerStyles={{ width: '300px', height: '10px', background: '#333' }}
-        barStyles={{ background: '#D4AF37', height: '10px' }}
-        dataStyles={{ color: '#D4AF37', fontFamily: 'Noto Serif' }}
+        containerStyles={{ background: '#010503' }}
+        innerStyles={{ width: '280px', height: '6px', background: '#1c2b23', borderRadius: '999px' }}
+        barStyles={{ background: '#D4AF37', height: '6px', borderRadius: '999px' }}
+        dataStyles={{ color: '#D4AF37', fontFamily: '"Noto Serif SC", serif', fontSize: '12px' }}
       />
 
-      <UIOverlay
-        mode={mode}
-        onToggle={toggleMode}
-        onPhotosUpload={handlePhotosUpload}
-        hasPhotos={uploadedPhotos.length > 0}
-        uploadedPhotos={uploadedPhotos}
-        isSharedView={false}
-        isFireworksActive={isFireworksActive}
-      />
-      
-      {/* Loading indicator for shared photos */}
-      {isLoadingShare && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80">
-          <div className="text-[#D4AF37] font-serif text-xl">
-            正在加载照片...
-          </div>
-        </div>
+      {/* Wax-Seal Opening Invitation Curtain */}
+      {!hasStarted && <IntroCurtain onStart={handleStartExperience} />}
+
+      {/* Main HUD & Controls (visible once curtain opens) */}
+      {hasStarted && (
+        <>
+          <UIOverlay
+            mode={mode}
+            onToggleMode={toggleMode}
+            isFireworksActive={isFireworksActive}
+            isMusicPlaying={isMusicPlaying}
+            onToggleMusic={handleToggleMusic}
+            isGestureEnabled={isGestureEnabled}
+            onToggleGesture={() => setIsGestureEnabled((v) => !v)}
+            onOpenWishModal={() => {
+              setViewingWish(null);
+              setIsWishModalOpen(true);
+            }}
+            onTriggerHeartMeteor={handleTriggerHeartMeteor}
+            wishCount={wishes.length}
+          />
+
+          <ZoomControls zoomLevel={zoomLevel} onZoomChange={setZoomLevel} />
+
+          <GestureController
+            isEnabled={isGestureEnabled}
+            onClose={() => setIsGestureEnabled(false)}
+            currentMode={mode}
+            onModeChange={setMode}
+            onHandPosition={(x, y, detected) => setHandPosition({ x, y, detected })}
+            onTwoHandsDetected={setTwoHandsDetected}
+            onHeartGesture={handleTriggerHeartMeteor}
+            lockMode={lockMode}
+          />
+
+          <FireworksButton
+            mode={mode}
+            durationMinutes={5}
+            specialBurstSignal={specialBurstSignal}
+            onActiveChange={handleFireworksActiveChange}
+          />
+
+          <GiftBox onToggle={handleGiftBoxToggle} isOpen={isGiftBoxOpen} />
+
+          <LettersOverlay
+            letterCount={6}
+            isGiftBoxOpen={isGiftBoxOpen}
+            onLetterOpenSound={() => soundEngine.playPaperFlip()}
+          />
+        </>
       )}
-      
-      {/* Gesture Control Module */}
-      <GestureController
-        currentMode={mode}
-        onModeChange={setMode}
-        onHandPosition={handleHandPosition}
-        onTwoHandsDetected={handleTwoHandsDetected}
-        lockMode={lockMode}
-      />
 
-      {/* Zoom Controls */}
-      <ZoomControls zoomLevel={zoomLevel} onZoomChange={handleZoomChange} />
-
-      {/* Fireworks Button - Only shows in FORMED mode */}
-      <FireworksButton mode={mode} durationMinutes={5} onActiveChange={handleFireworksActiveChange} />
-
-      {/* Gift Box - Shows when fireworks are active */}
-      <GiftBox
-        onToggle={handleGiftBoxToggle}
-        isOpen={isGiftBoxOpen}
-        isFireworksActive={isFireworksActive}
-      />
-
-      {/* Letters Overlay - Shows when fireworks are active */}
-      <LettersOverlay
-        isActive={isFireworksActive}
-        letterCount={6}
-        isGiftBoxOpen={isGiftBoxOpen}
-      />
-
-      {/* Photo Overlay - Shows when two hands detected */}
-      {closestPhoto && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center pointer-events-none animate-fade-in">
-          {/* Semi-transparent backdrop */}
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
-          
-          {/* Polaroid frame with photo */}
-          <div className="relative z-50 transform transition-all duration-500 ease-out animate-scale-in">
-            {/* Polaroid container */}
-            <div className="bg-white p-4 pb-8 shadow-2xl" style={{ width: '60vmin', maxWidth: '600px' }}>
-              {/* Gold clip at top */}
-              <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-12 h-6 bg-gradient-to-b from-[#D4AF37] to-[#C5A028] rounded-sm shadow-lg"></div>
-              
-              {/* Photo */}
-              <img 
-                src={closestPhoto} 
-                alt="Selected Memory" 
-                className="w-full aspect-square object-cover"
-              />
-              
-              {/* Text label */}
-              <div className="text-center mt-4 font-serif text-gray-700 text-lg">
-                回忆上了发条
-              </div>
-            </div>
+      {/* Floating Golden Toast Notification */}
+      {toastText && (
+        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none animate-fade-in">
+          <div className="px-5 py-2 rounded-full bg-black/80 backdrop-blur-md border border-[#D4AF37]/70 text-[#FFF8DC] text-xs md:text-sm font-serif shadow-[0_0_25px_rgba(212,175,55,0.35)] whitespace-nowrap">
+            {toastText}
           </div>
         </div>
       )}
 
-      {/* Click-to-View Photo Overlay */}
-      {selectedPhoto && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center animate-fade-in" onClick={handleClosePhotoView}>
-          {/* Semi-transparent backdrop */}
-          <div className="absolute inset-0 bg-black/80 backdrop-blur-md cursor-pointer"></div>
-          
-          {/* Close button */}
-          <button
-            onClick={handleClosePhotoView}
-            className="absolute top-8 right-8 z-60 w-12 h-12 bg-black/50 hover:bg-black/70 border border-[#D4AF37] text-[#D4AF37] hover:text-white transition-all duration-300 flex items-center justify-center pointer-events-auto"
-            aria-label="关闭照片查看"
-          >
-            ✕
-          </button>
-          
-          {/* Photo container */}
-          <div className="relative z-50 max-w-4xl max-h-[90vh] pointer-events-auto">
-            <img 
-              src={selectedPhoto} 
-              alt="Viewed Photo" 
-              className="max-w-full max-h-full object-contain shadow-2xl"
-              onClick={(e) => e.stopPropagation()} // Prevent closing when clicking on image
-            />
-          </div>
-        </div>
+      {/* Two-Hand Gesture Auto-Preview Polaroid */}
+      {closestPhotoIndex !== null &&
+        selectedPhotoIndex === null &&
+        photos[closestPhotoIndex] && (
+          <PolaroidModal
+            photos={photos}
+            currentIndex={closestPhotoIndex}
+            isGestureOnly={true}
+          />
+        )}
+
+      {/* Interactive Click-to-View 3D Flip Polaroid Gallery */}
+      {selectedPhotoIndex !== null && photos[selectedPhotoIndex] && (
+        <PolaroidModal
+          photos={photos}
+          currentIndex={selectedPhotoIndex}
+          onClose={() => setSelectedPhotoIndex(null)}
+          onNavigate={(newIdx) => {
+            soundEngine.playPaperFlip();
+            setSelectedPhotoIndex(newIdx);
+          }}
+          onFlipSound={() => soundEngine.playPaperFlip()}
+        />
       )}
+
+      {/* Wishing Star Modal (Create & View) */}
+      <WishModal
+        isOpen={isWishModalOpen}
+        viewingWish={viewingWish}
+        existingCount={wishes.length}
+        onAddWish={handleAddWish}
+        onDeleteWish={handleDeleteWish}
+        onSwitchToCreate={() => setViewingWish(null)}
+        onClose={() => setIsWishModalOpen(false)}
+      />
     </div>
   );
 }

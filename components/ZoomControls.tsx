@@ -15,12 +15,12 @@ export const ZoomControls: React.FC<ZoomControlsProps> = ({
   maxZoom = 50,
 }) => {
   const handleZoomIn = () => {
-    const newZoom = Math.max(minZoom, zoomLevel - 3);
+    const newZoom = Math.max(minZoom, zoomLevel - 4);
     onZoomChange(newZoom);
   };
 
   const handleZoomOut = () => {
-    const newZoom = Math.min(maxZoom, zoomLevel + 3);
+    const newZoom = Math.min(maxZoom, zoomLevel + 4);
     onZoomChange(newZoom);
   };
 
@@ -33,15 +33,10 @@ export const ZoomControls: React.FC<ZoomControlsProps> = ({
         onClick={handleZoomIn}
         className="zoom-button"
         disabled={isZoomedIn}
-        title="Phóng to"
+        title="拉近视角"
+        aria-label="拉近视角"
       >
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
           <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
           <path d="M11 8v6M8 11h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           <path d="M16 16l5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -52,30 +47,22 @@ export const ZoomControls: React.FC<ZoomControlsProps> = ({
         onClick={handleZoomOut}
         className="zoom-button"
         disabled={isZoomedOut}
-        title="Thu nhỏ"
+        title="拉远视角"
+        aria-label="拉远视角"
       >
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
           <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
           <path d="M8 11h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           <path d="M16 16l5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
       </button>
 
-      {/* Zoom level indicator */}
       <div className="zoom-indicator">
         <div className="zoom-level-dots">
           {[minZoom, (minZoom + maxZoom) / 2, maxZoom].map((level, index) => (
             <div
               key={index}
-              className={`zoom-dot ${
-                Math.abs(zoomLevel - level) < 5 ? 'active' : ''
-              }`}
+              className={`zoom-dot ${Math.abs(zoomLevel - level) < 7 ? 'active' : ''}`}
             />
           ))}
         </div>

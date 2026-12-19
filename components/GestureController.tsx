@@ -1,351 +1,398 @@
-
 import React, { useEffect, useRef, useState } from 'react';
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { TreeMode } from '../types';
 
 interface GestureControllerProps {
+  isEnabled: boolean;
+  onClose: () => void;
   onModeChange: (mode: TreeMode) => void;
   currentMode: TreeMode;
   onHandPosition?: (x: number, y: number, detected: boolean) => void;
   onTwoHandsDetected?: (detected: boolean) => void;
-  lockMode?: boolean; // Prevents mode changes when true (e.g., during fireworks)
+  onHeartGesture?: () => void;
+  lockMode?: boolean;
 }
 
-export const GestureController: React.FC<GestureControllerProps> = ({ onModeChange, currentMode, onHandPosition, onTwoHandsDetected, lockMode = false }) => {
+export const GestureController: React.FC<GestureControllerProps> = ({
+  isEnabled,
+  onClose,
+  onModeChange,
+  currentMode,
+  onHandPosition,
+  onTwoHandsDetected,
+  onHeartGesture,
+  lockMode = false,
+}) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [gestureStatus, setGestureStatus] = useState<string>("Initializing...");
+  const [isMinimized, setIsMinimized] = useState(false);
+  const [gestureStatus, setGestureStatus] = useState<string>('正在唤醒魔法镜头...');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [handPos, setHandPos] = useState<{ x: number; y: number } | null>(null);
+
   const lastModeRef = useRef<TreeMode>(currentMode);
-  
-  // Debounce logic refs
+  const lockModeRef = useRef<boolean>(lockMode);
   const openFrames = useRef(0);
   const closedFrames = useRef(0);
-  const CONFIDENCE_THRESHOLD = 5; // Number of consecutive frames to confirm gesture
+  const pinchFrames = useRef(0);
+  const lastHeartTimeRef = useRef(0);
+
+  const CONFIDENCE_THRESHOLD = 6;
 
   useEffect(() => {
+    lastModeRef.current = currentMode;
+  }, [currentMode]);
+
+  useEffect(() => {
+    lockModeRef.current = lockMode;
+  }, [lockMode]);
+
+  useEffect(() => {
+    if (!isEnabled) {
+      setIsLoaded(false);
+      setHandPos(null);
+      setErrorMessage(null);
+      onHandPosition?.(0.5, 0.5, false);
+      onTwoHandsDetected?.(false);
+      return;
+    }
+
     let handLandmarker: HandLandmarker | null = null;
     let animationFrameId: number;
+    let activeStream: MediaStream | null = null;
+    let isCancelled = false;
 
     const setupMediaPipe = async () => {
-      try {
-        // Use jsDelivr CDN (accessible in China)
-        const vision = await FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm"
-        );
+      setErrorMessage(null);
+      setGestureStatus('正在加载手势模型...');
 
-        // Use local model file to avoid loading from Google Storage (blocked in China)
-        // Model file should be downloaded using: npm run download-model or download-model.bat/.sh
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm'
+        );
+        if (isCancelled) return;
+
         handLandmarker = await HandLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: `/models/hand_landmarker.task`,
-            delegate: "GPU"
+            delegate: 'GPU',
           },
-          runningMode: "VIDEO",
-          numHands: 2
+          runningMode: 'VIDEO',
+          numHands: 2,
         });
+        if (isCancelled) {
+          handLandmarker.close();
+          return;
+        }
 
-        startWebcam();
+        await startWebcam();
       } catch (error) {
-        console.error("Error initializing MediaPipe:", error);
-        console.warn("Gesture control is unavailable. The app will still work without it.");
-        setGestureStatus("Gesture control unavailable");
-        // Don't block the app if gesture control fails
+        console.error('Error initializing MediaPipe:', error);
+        if (!isCancelled) {
+          setErrorMessage('手势模型加载失败，请检查网络或本地模型文件');
+          setGestureStatus('手势暂不可用');
+        }
       }
     };
 
     const startWebcam = async () => {
-      // 检查是否是HTTPS或localhost
-      const isSecure = window.location.protocol === 'https:' ||
-                      window.location.hostname === 'localhost' ||
-                      window.location.hostname === '127.0.0.1';
+      const isSecure =
+        window.location.protocol === 'https:' ||
+        window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1';
 
       if (!isSecure) {
-        console.warn('⚠️ 非HTTPS环境：摄像头权限将被浏览器阻止');
-        setGestureStatus("HTTPS Required - Please use https://");
-        alert('⚠️ 安全限制：\n\n浏览器要求HTTPS才能访问摄像头。\n\n请确保使用以下地址：\n• https://localhost:3010\n• https://[您的IP]:3010\n\n例如：https://10.150.83.182:3010');
+        setErrorMessage('浏览器要求 HTTPS 或 localhost 环境才能开启摄像头');
+        setGestureStatus('需要 HTTPS');
         return;
       }
 
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        try {
-          console.log('请求摄像头权限...');
-          const stream = await navigator.mediaDevices.getUserMedia({
-            video: { width: 320, height: 240, facingMode: "user" }
-          });
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setErrorMessage('当前浏览器不支持摄像头访问');
+        return;
+      }
 
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-            videoRef.current.addEventListener("loadeddata", predictWebcam);
-            setIsLoaded(true);
-            setGestureStatus("Waiting for hand...");
-            console.log('✅ 摄像头权限已获得');
-          }
-        } catch (err) {
-          console.error("❌ 摄像头权限被拒绝:", err);
-          setGestureStatus("Camera Permission Denied");
-          alert('摄像头权限被拒绝。请在浏览器设置中允许摄像头访问，然后刷新页面重试。');
+      try {
+        setGestureStatus('等待摄像头授权...');
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 320, height: 240, facingMode: 'user' },
+        });
+
+        if (isCancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
         }
-      } else {
-        console.error("浏览器不支持摄像头访问");
-        setGestureStatus("Camera Not Supported");
+
+        activeStream = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.onloadeddata = () => {
+            if (!isCancelled) {
+              setIsLoaded(true);
+              setGestureStatus('请将手放入取景框');
+              predictWebcam();
+            }
+          };
+        }
+      } catch (err) {
+        console.warn('Camera permission denied:', err);
+        if (!isCancelled) {
+          setErrorMessage('未授予摄像头权限，仍可使用鼠标/触控自由体验全部功能');
+          setGestureStatus('未开启摄像头权限');
+        }
       }
     };
 
-    // Draw a single hand without clearing canvas
-    const drawSingleHandSkeleton = (landmarks: any[], ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
-      // Hand connections (MediaPipe hand model)
+    const drawSingleHandSkeleton = (
+      landmarks: any[],
+      ctx: CanvasRenderingContext2D,
+      canvas: HTMLCanvasElement
+    ) => {
       const connections = [
-        // Thumb
         [0, 1], [1, 2], [2, 3], [3, 4],
-        // Index finger
         [0, 5], [5, 6], [6, 7], [7, 8],
-        // Middle finger
         [0, 9], [9, 10], [10, 11], [11, 12],
-        // Ring finger
         [0, 13], [13, 14], [14, 15], [15, 16],
-        // Pinky
         [0, 17], [17, 18], [18, 19], [19, 20],
-        // Palm
-        [5, 9], [9, 13], [13, 17]
+        [5, 9], [9, 13], [13, 17],
       ];
 
-      // Draw connections (lines)
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#D4AF37'; // Gold color
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#D4AF37';
       connections.forEach(([start, end]) => {
-        const startPoint = landmarks[start];
-        const endPoint = landmarks[end];
-        
+        const s = landmarks[start];
+        const e = landmarks[end];
         ctx.beginPath();
-        ctx.moveTo(startPoint.x * canvas.width, startPoint.y * canvas.height);
-        ctx.lineTo(endPoint.x * canvas.width, endPoint.y * canvas.height);
+        ctx.moveTo(s.x * canvas.width, s.y * canvas.height);
+        ctx.lineTo(e.x * canvas.width, e.y * canvas.height);
         ctx.stroke();
       });
 
-      // Draw landmarks (points)
-      landmarks.forEach((landmark, index) => {
-        const x = landmark.x * canvas.width;
-        const y = landmark.y * canvas.height;
-        
+      landmarks.forEach((lm) => {
         ctx.beginPath();
-        ctx.arc(x, y, 3, 0, 2 * Math.PI);
-        
-        // Use green for all points
-        ctx.fillStyle = '#228B22'; // Forest green color
+        ctx.arc(lm.x * canvas.width, lm.y * canvas.height, 2.8, 0, 2 * Math.PI);
+        ctx.fillStyle = '#FFE484';
         ctx.fill();
-        
-        // Add outline
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 0.5;
-        ctx.stroke();
       });
     };
 
-    // Draw all detected hands
     const drawAllHands = (allLandmarks: any[][]) => {
       if (!canvasRef.current || !videoRef.current) return;
-      
       const canvas = canvasRef.current;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      // Set canvas size to match video
       canvas.width = videoRef.current.videoWidth;
       canvas.height = videoRef.current.videoHeight;
-
-      // Clear canvas once
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      allLandmarks.forEach((landmarks) => drawSingleHandSkeleton(landmarks, ctx, canvas));
+    };
 
-      // Draw each hand
-      allLandmarks.forEach(landmarks => {
-        drawSingleHandSkeleton(landmarks, ctx, canvas);
-      });
+    const detectGesture = (landmarks: any[]) => {
+      const wrist = landmarks[0];
+      const palmCenterX =
+        (landmarks[0].x + landmarks[5].x + landmarks[9].x + landmarks[13].x + landmarks[17].x) / 5;
+      const palmCenterY =
+        (landmarks[0].y + landmarks[5].y + landmarks[9].y + landmarks[13].y + landmarks[17].y) / 5;
+
+      setHandPos({ x: palmCenterX, y: palmCenterY });
+      onHandPosition?.(palmCenterX, palmCenterY, true);
+
+      // Reference hand size: wrist (0) to middle MCP (9)
+      const handScale = Math.max(
+        0.05,
+        Math.hypot(landmarks[9].x - wrist.x, landmarks[9].y - wrist.y)
+      );
+
+      // 1. Check Finger-Heart / Pinch Gesture (Thumb tip 4 & Index tip 8 close together)
+      const pinchDist = Math.hypot(
+        landmarks[4].x - landmarks[8].x,
+        landmarks[4].y - landmarks[8].y
+      );
+
+      const fingerTips = [8, 12, 16, 20];
+      const fingerBases = [5, 9, 13, 17];
+      let extendedFingers = 0;
+
+      for (let i = 0; i < 4; i++) {
+        const tip = landmarks[fingerTips[i]];
+        const base = landmarks[fingerBases[i]];
+        const distTip = Math.hypot(tip.x - wrist.x, tip.y - wrist.y);
+        const distBase = Math.hypot(base.x - wrist.x, base.y - wrist.y);
+        if (distTip > distBase * 1.48) {
+          extendedFingers++;
+        }
+      }
+
+      const thumbTip = landmarks[4];
+      const thumbBase = landmarks[2];
+      if (
+        Math.hypot(thumbTip.x - wrist.x, thumbTip.y - wrist.y) >
+        Math.hypot(thumbBase.x - wrist.x, thumbBase.y - wrist.y) * 1.22
+      ) {
+        extendedFingers++;
+      }
+
+      // Pinch / Finger-Heart Easter Egg (OK gesture or Korean finger-heart)
+      const indexThumbTouching = pinchDist < handScale * 0.34;
+      const middleExtended =
+        Math.hypot(landmarks[12].x - wrist.x, landmarks[12].y - wrist.y) >
+        Math.hypot(landmarks[9].x - wrist.x, landmarks[9].y - wrist.y) * 1.45;
+
+      if (indexThumbTouching && middleExtended) {
+        pinchFrames.current++;
+        setGestureStatus('👌 感应比心捏合 · 召唤流星烟花');
+        const now = Date.now();
+        if (pinchFrames.current >= 7 && now - lastHeartTimeRef.current > 3200) {
+          lastHeartTimeRef.current = now;
+          pinchFrames.current = 0;
+          onHeartGesture?.();
+        }
+        return;
+      } else {
+        pinchFrames.current = Math.max(0, pinchFrames.current - 1);
+      }
+
+      // 2. Open Hand -> CHAOS (Memory Nebula)
+      if (extendedFingers >= 4) {
+        openFrames.current++;
+        closedFrames.current = 0;
+        setGestureStatus('🖐️ 张开手掌 · 漫天记忆星云');
+
+        if (openFrames.current > CONFIDENCE_THRESHOLD) {
+          if (lastModeRef.current !== TreeMode.CHAOS && !lockModeRef.current) {
+            lastModeRef.current = TreeMode.CHAOS;
+            onModeChange(TreeMode.CHAOS);
+          }
+        }
+      } else if (extendedFingers <= 1) {
+        // 3. Closed Fist -> FORMED (Christmas Tree)
+        closedFrames.current++;
+        openFrames.current = 0;
+        setGestureStatus('✊ 握拳凝聚 · 璀璨圣诞树');
+
+        if (closedFrames.current > CONFIDENCE_THRESHOLD) {
+          if (lastModeRef.current !== TreeMode.FORMED && !lockModeRef.current) {
+            lastModeRef.current = TreeMode.FORMED;
+            onModeChange(TreeMode.FORMED);
+          }
+        }
+      } else {
+        setGestureStatus('✨ 移动手掌旋转视角');
+        openFrames.current = 0;
+        closedFrames.current = 0;
+      }
     };
 
     const predictWebcam = () => {
-      if (!handLandmarker || !videoRef.current) return;
+      if (isCancelled || !handLandmarker || !videoRef.current) return;
 
-      const startTimeMs = performance.now();
-      if (videoRef.current.videoWidth > 0) { // Ensure video is ready
-        const result = handLandmarker.detectForVideo(videoRef.current, startTimeMs);
+      if (videoRef.current.videoWidth > 0) {
+        const result = handLandmarker.detectForVideo(videoRef.current, performance.now());
 
         if (result.landmarks && result.landmarks.length > 0) {
-          // Check if two hands are detected
-          const twoHandsDetected = result.landmarks.length >= 2;
-          if (onTwoHandsDetected) {
-            onTwoHandsDetected(twoHandsDetected);
-          }
-
-          // Draw all detected hands at once
+          const twoHands = result.landmarks.length >= 2;
+          onTwoHandsDetected?.(twoHands);
           drawAllHands(result.landmarks);
-          
-          // Use first hand for gesture detection
-          const landmarks = result.landmarks[0];
-          detectGesture(landmarks);
+
+          if (twoHands) {
+            setGestureStatus('🙌 双手同框 · 感应最近拍立得');
+          }
+          detectGesture(result.landmarks[0]);
         } else {
-            setGestureStatus("No hand detected");
-            setHandPos(null); // Clear hand position when no hand detected
-            if (onHandPosition) {
-              onHandPosition(0.5, 0.5, false); // No hand detected
-            }
-            if (onTwoHandsDetected) {
-              onTwoHandsDetected(false);
-            }
-            // Clear canvas when no hand detected
-            if (canvasRef.current) {
-              const ctx = canvasRef.current.getContext('2d');
-              if (ctx) {
-                ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-              }
-            }
-            // Reset counters if hand is lost? 
-            // Better to keep them to prevent flickering if hand blips out for 1 frame
-            openFrames.current = Math.max(0, openFrames.current - 1);
-            closedFrames.current = Math.max(0, closedFrames.current - 1);
+          setGestureStatus('等待手掌入镜...');
+          setHandPos(null);
+          onHandPosition?.(0.5, 0.5, false);
+          onTwoHandsDetected?.(false);
+
+          if (canvasRef.current) {
+            const ctx = canvasRef.current.getContext('2d');
+            ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+          }
+          openFrames.current = Math.max(0, openFrames.current - 1);
+          closedFrames.current = Math.max(0, closedFrames.current - 1);
         }
       }
 
       animationFrameId = requestAnimationFrame(predictWebcam);
     };
 
-    const detectGesture = (landmarks: any[]) => {
-      // 0 is Wrist
-      // Tips: 8 (Index), 12 (Middle), 16 (Ring), 20 (Pinky)
-      // Bases (MCP): 5, 9, 13, 17
-      
-      const wrist = landmarks[0];
-      
-      // Calculate palm center (average of wrist and finger bases)
-      // Finger bases (MCP joints): 5, 9, 13, 17
-      const palmCenterX = (landmarks[0].x + landmarks[5].x + landmarks[9].x + landmarks[13].x + landmarks[17].x) / 5;
-      const palmCenterY = (landmarks[0].y + landmarks[5].y + landmarks[9].y + landmarks[13].y + landmarks[17].y) / 5;
-      
-      // Send hand position for camera control
-      // Normalize coordinates: x and y are in [0, 1], center at (0.5, 0.5)
-      setHandPos({ x: palmCenterX, y: palmCenterY });
-      if (onHandPosition) {
-        onHandPosition(palmCenterX, palmCenterY, true);
-      }
-      
-      const fingerTips = [8, 12, 16, 20];
-      const fingerBases = [5, 9, 13, 17];
-      
-      let extendedFingers = 0;
-
-      for (let i = 0; i < 4; i++) {
-        const tip = landmarks[fingerTips[i]];
-        const base = landmarks[fingerBases[i]];
-        
-        // Calculate distance from wrist to tip vs wrist to base
-        const distTip = Math.hypot(tip.x - wrist.x, tip.y - wrist.y);
-        const distBase = Math.hypot(base.x - wrist.x, base.y - wrist.y);
-        
-        // Heuristic: If tip is significantly further from wrist than base, it's extended
-        if (distTip > distBase * 1.5) { // 1.5 multiplier is a safe heuristic for extension
-          extendedFingers++;
-        }
-      }
-      
-      // Thumb check (Tip 4 vs Base 2)
-      const thumbTip = landmarks[4];
-      const thumbBase = landmarks[2];
-      const distThumbTip = Math.hypot(thumbTip.x - wrist.x, thumbTip.y - wrist.y);
-      const distThumbBase = Math.hypot(thumbBase.x - wrist.x, thumbBase.y - wrist.y);
-      if (distThumbTip > distThumbBase * 1.2) extendedFingers++;
-
-      // DECISION
-      if (extendedFingers >= 4) {
-        // OPEN HAND -> UNLEASH (CHAOS)
-        openFrames.current++;
-        closedFrames.current = 0;
-        
-        setGestureStatus("Detected: OPEN (Unleash)");
-
-        if (openFrames.current > CONFIDENCE_THRESHOLD) {
-            if (lastModeRef.current !== TreeMode.CHAOS && !lockMode) {
-                lastModeRef.current = TreeMode.CHAOS;
-                onModeChange(TreeMode.CHAOS);
-            }
-        }
-
-      } else if (extendedFingers <= 1) {
-        // CLOSED FIST -> RESTORE (FORMED)
-        closedFrames.current++;
-        openFrames.current = 0;
-        
-        setGestureStatus("Detected: CLOSED (Restore)");
-
-        if (closedFrames.current > CONFIDENCE_THRESHOLD) {
-            if (lastModeRef.current !== TreeMode.FORMED && !lockMode) {
-                lastModeRef.current = TreeMode.FORMED;
-                onModeChange(TreeMode.FORMED);
-            }
-        }
-      } else {
-        // Ambiguous
-        setGestureStatus("Detected: ...");
-        openFrames.current = 0;
-        closedFrames.current = 0;
-      }
-    };
-
     setupMediaPipe();
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      isCancelled = true;
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
       if (handLandmarker) handLandmarker.close();
+      if (activeStream) {
+        activeStream.getTracks().forEach((track) => track.stop());
+      }
     };
-  }, [onModeChange]);
+  }, [isEnabled, onModeChange]);
 
-  // Sync ref with prop updates to prevent overriding in closure
-  useEffect(() => {
-    lastModeRef.current = currentMode;
-  }, [currentMode]);
+  if (!isEnabled) return null;
 
   return (
-    <div className="absolute top-6 right-[8%] z-50 flex flex-col items-end pointer-events-none">
-
-      
-      {/* Camera Preview Frame */}
-      <div className="relative w-[18.75vw] h-[14.0625vw] border-2 border-[#D4AF37] rounded-lg overflow-hidden shadow-[0_0_20px_rgba(212,175,55,0.3)] bg-black">
-        {/* Decorative Lines */}
-        <div className="absolute inset-0 border border-[#F5E6BF]/20 m-1 rounded-sm z-10"></div>
-        
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          className={`w-full h-full object-cover transform -scale-x-100 transition-opacity duration-1000 ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
-        />
-        
-        {/* Canvas for hand skeleton overlay */}
-        <canvas
-          ref={canvasRef}
-          className="absolute inset-0 w-full h-full object-cover transform -scale-x-100 pointer-events-none z-20"
-        />
-        
-        {/* Hand Position Debug */}
-        {/* {handPos && (
-          <div className="absolute top-2 left-2 text-[10px] text-[#D4AF37] bg-black/70 px-2 py-1 rounded font-mono">
-            X: {handPos.x.toFixed(2)} Y: {handPos.y.toFixed(2)}
+    <div className="fixed top-20 right-6 z-[35] flex flex-col items-end pointer-events-auto font-serif">
+      <div className="w-56 md:w-64 rounded-xl overflow-hidden border border-[#D4AF37]/70 bg-black/80 backdrop-blur-md shadow-[0_10px_35px_rgba(0,0,0,0.75)]">
+        {/* Mini Header Bar */}
+        <div className="px-3 py-1.5 bg-black/70 border-b border-[#D4AF37]/30 flex items-center justify-between text-xs">
+          <span className="text-[#FFD700] truncate max-w-[165px]">{gestureStatus}</span>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setIsMinimized(!isMinimized)}
+              className="w-5 h-5 rounded hover:bg-white/10 text-[#F5E6BF] flex items-center justify-center"
+              title={isMinimized ? '展开画面' : '折叠画面'}
+            >
+              {isMinimized ? '▢' : '—'}
+            </button>
+            <button
+              onClick={onClose}
+              className="w-5 h-5 rounded hover:bg-red-900/50 text-[#F5E6BF] flex items-center justify-center"
+              title="关闭手势识别并释放摄像头"
+            >
+              ✕
+            </button>
           </div>
-        )} */}
-        
-        {/* Hand Position Indicator */}
-        {handPos && (
-          <div 
-            className="absolute w-2 h-2 bg-[#D4AF37] rounded-full border border-white"
-            style={{
-              left: `${(1 - handPos.x) * 100}%`,
-              top: `${handPos.y * 100}%`,
-              transform: 'translate(-50%, -50%)'
-            }}
+        </div>
+
+        {/* Camera Feed */}
+        <div
+          className={`relative w-full transition-all duration-300 bg-black ${
+            isMinimized ? 'h-0 overflow-hidden' : 'aspect-[4/3]'
+          }`}
+        >
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            className={`w-full h-full object-cover transform -scale-x-100 transition-opacity duration-500 ${
+              isLoaded ? 'opacity-90' : 'opacity-0'
+            }`}
           />
-        )}
-    
+          <canvas
+            ref={canvasRef}
+            className="absolute inset-0 w-full h-full object-cover transform -scale-x-100 pointer-events-none z-10"
+          />
+
+          {handPos && (
+            <div
+              className="absolute w-2.5 h-2.5 bg-[#FFD700] rounded-full border border-white shadow-[0_0_8px_#FFD700] z-20"
+              style={{
+                left: `${(1 - handPos.x) * 100}%`,
+                top: `${handPos.y * 100}%`,
+                transform: 'translate(-50%, -50%)',
+              }}
+            />
+          )}
+
+          {errorMessage && (
+            <div className="absolute inset-0 p-3 flex items-center justify-center text-center text-xs text-[#F5E6BF]/85 bg-black/85">
+              {errorMessage}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

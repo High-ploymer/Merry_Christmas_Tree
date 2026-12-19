@@ -1,310 +1,356 @@
-
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Text } from '@react-three/drei';
 import * as THREE from 'three';
-import { TreeMode } from '../types';
-
-/**
- * ==================================================================================
- *  INSTRUCTIONS FOR LOCAL PHOTOS
- * ==================================================================================
- * 1. Create a folder named "photos" inside your "public" directory.
- *    (e.g., public/photos/)
- * 
- * 2. Place your JPG images in there.
- * 
- * 3. Rename them sequentially:
- *    1.jpg, 2.jpg, 3.jpg ... up to 13.jpg
- * 
- *    If a file is missing (e.g., you only have 5 photos), the frame will 
- *    display a placeholder instead of crashing the app.
- * ==================================================================================
- */
-
-const PHOTO_COUNT = 22; // How many polaroid frames to generate
+import { PhotoItem, TreeMode } from '../types';
 
 interface PolaroidsProps {
   mode: TreeMode;
-  uploadedPhotos: string[];
+  photos: PhotoItem[];
   twoHandsDetected: boolean;
-  onClosestPhotoChange?: (photoUrl: string | null) => void;
-  onPhotoClick?: (photoUrl: string) => void;
+  onClosestPhotoChange?: (index: number | null) => void;
+  onPhotoClick?: (index: number) => void;
 }
 
-interface PhotoData {
-  id: number;
-  url: string;
+interface PhotoRenderData {
+  index: number;
+  photo: PhotoItem;
   chaosPos: THREE.Vector3;
   targetPos: THREE.Vector3;
   speed: number;
 }
 
-const PolaroidItem: React.FC<{ data: PhotoData; mode: TreeMode; index: number; onClick?: (photoUrl: string) => void }> = ({ data, mode, index, onClick }) => {
+/**
+ * Generates a crisp high-DPI CanvasTexture for the Polaroid caption strip,
+ * supporting full Chinese characters, date stamp, and warm Polaroid paper grain.
+ */
+function createCaptionTexture(caption: string, date?: string, hasError = false): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 152;
+  const ctx = canvas.getContext('2d')!;
+
+  // Warm cream Polaroid paper background
+  ctx.fillStyle = '#fcfaf4';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Subtle top divider shadow under photo slot
+  const topGrad = ctx.createLinearGradient(0, 0, 0, 12);
+  topGrad.addColorStop(0, 'rgba(0,0,0,0.06)');
+  topGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = topGrad;
+  ctx.fillRect(0, 0, canvas.width, 12);
+
+  // Main caption text (supports Chinese & Emoji cleanly!)
+  const displayText = hasError ? '照片加载失败' : (caption?.trim() || '未命名的美好瞬间');
+  const fontSize = displayText.length > 14 ? 30 : displayText.length > 10 ? 34 : 38;
+
+  ctx.fillStyle = hasError ? '#8B0000' : '#2c251e';
+  ctx.font = `600 ${fontSize}px "Ma Shan Zheng", "ZCOOL XiaoWei", "Noto Serif SC", "PingFang SC", serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Truncate gracefully on 3D mini card if extremely long (full text shows in modal)
+  const truncated = displayText.length > 17 ? `${displayText.slice(0, 16)}…` : displayText;
+  ctx.fillText(truncated, canvas.width / 2, date ? 64 : 78);
+
+  // Subtle gold date stamp at bottom
+  if (date && !hasError) {
+    ctx.fillStyle = '#9b7b24';
+    ctx.font = '500 20px "Crimson Text", "Noto Serif SC", serif';
+    ctx.fillText(`— ${date} —`, canvas.width / 2, 118);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const PolaroidItem: React.FC<{
+  data: PhotoRenderData;
+  mode: TreeMode;
+  isHighlighted: boolean;
+  onClick?: (index: number) => void;
+}> = ({ data, mode, isHighlighted, onClick }) => {
   const groupRef = useRef<THREE.Group>(null);
   const [texture, setTexture] = useState<THREE.Texture | null>(null);
   const [error, setError] = useState(false);
-  const [imageAspect, setImageAspect] = useState(1); // width/height ratio
+  const [hovered, setHovered] = useState(false);
+  const [imageAspect, setImageAspect] = useState(1);
 
-  // Safe texture loading that won't crash the app if a file is missing
+  const textureUrl = data.photo.thumbUrl || data.photo.url;
+
   useEffect(() => {
+    let isMounted = true;
     const loader = new THREE.TextureLoader();
-    loader.load(
-      data.url,
-      (loadedTex) => {
-        console.log(`Successfully loaded image: ${data.url}`);
-        loadedTex.colorSpace = THREE.SRGBColorSpace;
-        
-        // Calculate aspect ratio
-        const aspect = loadedTex.image.width / loadedTex.image.height;
-        setImageAspect(aspect);
-        
-        setTexture(loadedTex);
-        setError(false);
-      },
-      undefined, // onProgress
-      (err) => {
-        console.error(`❌ Failed to load image: ${data.url}`, err);
-        console.error('Error details:', {
-          message: err?.message,
-          type: err?.type,
-          target: err?.target?.src
-        });
-        setError(true);
-      }
-    );
-  }, [data.url]);
-  
-  // Random sway offset
+
+    const loadImg = (url: string, allowFallback: boolean) => {
+      loader.load(
+        url,
+        (loadedTex) => {
+          if (!isMounted) return;
+          loadedTex.colorSpace = THREE.SRGBColorSpace;
+          const aspect = loadedTex.image.width / loadedTex.image.height;
+          setImageAspect(aspect || 1);
+          setTexture(loadedTex);
+          setError(false);
+        },
+        undefined,
+        () => {
+          if (!isMounted) return;
+          if (allowFallback && url !== data.photo.url) {
+            loadImg(data.photo.url, false);
+          } else {
+            setError(true);
+          }
+        }
+      );
+    };
+
+    loadImg(textureUrl, true);
+    return () => {
+      isMounted = false;
+    };
+  }, [textureUrl, data.photo.url]);
+
+  // Re-generate 3D Chinese caption texture dynamically whenever caption/date changes
+  const captionTexture = useMemo(
+    () => createCaptionTexture(data.photo.caption, data.photo.date, error),
+    [data.photo.caption, data.photo.date, error]
+  );
+
+  useEffect(() => {
+    return () => {
+      captionTexture.dispose();
+    };
+  }, [captionTexture]);
+
   const swayOffset = useMemo(() => Math.random() * 100, []);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
 
   useFrame((state, delta) => {
     if (!groupRef.current) return;
 
     const isFormed = mode === TreeMode.FORMED;
     const time = state.clock.elapsedTime;
-    
-    // 1. Position Interpolation
+
     const targetPos = isFormed ? data.targetPos : data.chaosPos;
-    const step = delta * data.speed;
-    
-    // Smooth lerp to target position
+    const step = Math.min(1, delta * data.speed);
     groupRef.current.position.lerp(targetPos, step);
 
-    // 2. Rotation & Sway Logic
+    // Smooth hover / highlight scale
+    const targetScale = hovered || isHighlighted ? 1.18 : 1.0;
+    const s = THREE.MathUtils.lerp(groupRef.current.scale.x, targetScale, delta * 8);
+    groupRef.current.scale.setScalar(s);
+
     if (isFormed) {
-        // Look at center but face outward
-        const dummy = new THREE.Object3D();
-        dummy.position.copy(groupRef.current.position);
-        dummy.lookAt(0, groupRef.current.position.y, 0); 
-        dummy.rotateY(Math.PI); // Flip to face out
-        
-        // Base rotation alignment
-        groupRef.current.quaternion.slerp(dummy.quaternion, step);
-        
-        // Physical Swaying (Wind)
-        // Z-axis rotation for side-to-side swing
-        const swayAngle = Math.sin(time * 2.0 + swayOffset) * 0.08;
-        // X-axis rotation for slight front-back tilt
-        const tiltAngle = Math.cos(time * 1.5 + swayOffset) * 0.05;
-        
-        groupRef.current.rotateZ(swayAngle * delta * 5); // Apply over time or directly? 
-        // For stable sway, we add to the base rotation calculated above.
-        // But since we slerp quaternion, let's just add manual rotation after slerp?
-        // Easier: Set rotation directly based on dummy + sway.
-        
-        // Calculate the "perfect" rotation
-        const currentRot = new THREE.Euler().setFromQuaternion(groupRef.current.quaternion);
-        groupRef.current.rotation.z = currentRot.z + swayAngle * 0.05; 
-        groupRef.current.rotation.x = currentRot.x + tiltAngle * 0.05;
-        
+      dummy.position.copy(groupRef.current.position);
+      dummy.lookAt(0, groupRef.current.position.y, 0);
+      dummy.rotateY(Math.PI);
+
+      groupRef.current.quaternion.slerp(dummy.quaternion, step);
+
+      const swayAngle = Math.sin(time * 2.0 + swayOffset) * 0.08;
+      const tiltAngle = Math.cos(time * 1.5 + swayOffset) * 0.05;
+
+      const currentRot = new THREE.Euler().setFromQuaternion(groupRef.current.quaternion);
+      groupRef.current.rotation.z = currentRot.z + swayAngle * 0.05;
+      groupRef.current.rotation.x = currentRot.x + tiltAngle * 0.05;
     } else {
-        // Chaos mode - face toward camera with gentle floating
-        // Camera position relative to scene group: [0, 9, 20]
-        const cameraPos = new THREE.Vector3(0, 9, 20);
-        const dummy = new THREE.Object3D();
-        dummy.position.copy(groupRef.current.position);
-        
-        // Make photos face the camera
-        dummy.lookAt(cameraPos);
-        
-        // Smoothly rotate to face camera
-        groupRef.current.quaternion.slerp(dummy.quaternion, delta * 3);
-        
-        // Add gentle floating wobble
-        const wobbleX = Math.sin(time * 1.5 + swayOffset) * 0.03;
-        const wobbleZ = Math.cos(time * 1.2 + swayOffset) * 0.03;
-        
-        const currentRot = new THREE.Euler().setFromQuaternion(groupRef.current.quaternion);
-        groupRef.current.rotation.x = currentRot.x + wobbleX;
-        groupRef.current.rotation.z = currentRot.z + wobbleZ;
+      // Chaos nebula mode: face active camera dynamically so all floating photos are readable!
+      const worldCamPos = state.camera.position.clone();
+      // Convert camera world pos to parent's local space (parent group is shifted y = -5)
+      worldCamPos.y += 5;
+
+      dummy.position.copy(groupRef.current.position);
+      dummy.lookAt(worldCamPos);
+
+      groupRef.current.quaternion.slerp(dummy.quaternion, Math.min(1, delta * 3.5));
+
+      const wobbleX = Math.sin(time * 1.4 + swayOffset) * 0.025;
+      const wobbleZ = Math.cos(time * 1.1 + swayOffset) * 0.025;
+      const currentRot = new THREE.Euler().setFromQuaternion(groupRef.current.quaternion);
+      groupRef.current.rotation.x = currentRot.x + wobbleX;
+      groupRef.current.rotation.z = currentRot.z + wobbleZ;
     }
   });
 
+  // Fit photo gracefully inside the 1.02 x 1.02 inner window
+  const innerMax = 1.02;
+  const photoW = imageAspect >= 1 ? innerMax : innerMax * imageAspect;
+  const photoH = imageAspect >= 1 ? innerMax / imageAspect : innerMax;
+
   return (
     <group ref={groupRef}>
-      
-      {/* The Hanging String (Visual only) - fades out at top */}
-      <mesh position={[0, 1.2, -0.1]}>
-        <cylinderGeometry args={[0.005, 0.005, 1.5]} />
-        <meshStandardMaterial color="#D4AF37" metalness={1} roughness={0.2} transparent opacity={0.6} />
+      {/* Golden Hanging Thread */}
+      <mesh position={[0, 1.18, -0.04]}>
+        <cylinderGeometry args={[0.005, 0.005, 1.2]} />
+        <meshStandardMaterial color="#D4AF37" metalness={1} roughness={0.2} transparent opacity={0.65} />
       </mesh>
 
-      {/* Frame Group (Offset slightly so string connects to top center) */}
-      <group position={[0, 0, 0]}>
-        
-        {/* White Paper Backing */}
-        <mesh position={[0, 0, 0]}>
-          <boxGeometry args={[1.2, 1.5, 0.02]} />
-          <meshStandardMaterial color="#fdfdfd" roughness={0.8} />
+      {/* Frame Group */}
+      <group
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick?.(data.index);
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setHovered(true);
+          document.body.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          setHovered(false);
+          document.body.style.cursor = 'auto';
+        }}
+      >
+        {/* Subtle Gold Rim Glow when hovered or highlighted */}
+        {(hovered || isHighlighted) && (
+          <mesh position={[0, 0, -0.015]}>
+            <boxGeometry args={[1.28, 1.58, 0.01]} />
+            <meshBasicMaterial color="#FFD700" transparent opacity={0.65} />
+          </mesh>
+        )}
+
+        {/* Warm Cream Polaroid Paper Backing */}
+        <mesh position={[0, 0, 0]} castShadow>
+          <boxGeometry args={[1.22, 1.52, 0.024]} />
+          <meshStandardMaterial color="#fcfaf4" roughness={0.82} metalness={0.02} />
         </mesh>
 
-        {/* The Photo Area */}
-        <mesh 
-          position={[0, 0.15, 0.025]}
-          onClick={() => onClick && onClick(data.url)}
-          onPointerOver={() => document.body.style.cursor = 'pointer'}
-          onPointerOut={() => document.body.style.cursor = 'auto'}
-        >
-          <planeGeometry args={[
-            Math.min(imageAspect, 1.0) * 1.0, // width: constrain to max 1.0
-            Math.min(1.0 / imageAspect, 1.0) * 1.0 // height: constrain to max 1.0
-          ]} />
+        {/* Dark Charcoal Inner Photo Matte */}
+        <mesh position={[0, 0.16, 0.014]}>
+          <planeGeometry args={[1.04, 1.04]} />
+          <meshBasicMaterial color="#181818" />
+        </mesh>
+
+        {/* Photo Surface */}
+        <mesh position={[0, 0.16, 0.018]}>
+          <planeGeometry args={[photoW, photoH]} />
           {texture && !error ? (
             <meshBasicMaterial map={texture} />
           ) : (
-            // Fallback Material (Red for error, Grey for loading)
-            <meshStandardMaterial color={error ? "#550000" : "#cccccc"} />
+            <meshStandardMaterial color={error ? '#4a1212' : '#2a2a2a'} />
           )}
         </mesh>
-        
-        {/* "Tape" or Gold Clip */}
-        <mesh position={[0, 0.7, 0.025]} rotation={[0,0,0]}>
-           <boxGeometry args={[0.1, 0.05, 0.05]} />
-           <meshStandardMaterial color="#D4AF37" metalness={1} roughness={0.2} />
+
+        {/* Luxury Gold Wax Seal / Clip at Top */}
+        <mesh position={[0, 0.73, 0.024]}>
+          <boxGeometry args={[0.16, 0.055, 0.035]} />
+          <meshStandardMaterial
+            color="#D4AF37"
+            emissive="#D4AF37"
+            emissiveIntensity={hovered ? 0.6 : 0.15}
+            metalness={0.95}
+            roughness={0.18}
+          />
         </mesh>
 
-        {/* Text Label */}
-        <Text
-          position={[0, -0.55, 0.03]}
-          fontSize={0.12}
-          color="#333"
-          anchorX="center"
-          anchorY="middle"
-        >
-          {error ? "Image not found" : "Happy Memories"}
-        </Text>
+        {/* Chinese Caption & Date Strip (CanvasTexture) */}
+        <mesh position={[0, -0.53, 0.016]}>
+          <planeGeometry args={[1.12, 0.33]} />
+          <meshBasicMaterial map={captionTexture} />
+        </mesh>
       </group>
     </group>
   );
 };
 
-export const Polaroids: React.FC<PolaroidsProps> = ({ mode, uploadedPhotos, twoHandsDetected, onClosestPhotoChange, onPhotoClick }) => {
+export const Polaroids: React.FC<PolaroidsProps> = ({
+  mode,
+  photos,
+  twoHandsDetected,
+  onClosestPhotoChange,
+  onPhotoClick,
+}) => {
   const groupRef = useRef<THREE.Group>(null);
-  const [closestPhotoIndex, setClosestPhotoIndex] = React.useState<number>(0);
+  const [closestIdx, setClosestIdx] = useState<number | null>(null);
+  const lastReportedRef = useRef<number | null>(null);
 
   const photoData = useMemo(() => {
-    // Don't render any photos if none are uploaded
-    if (uploadedPhotos.length === 0) {
-      return [];
-    }
+    if (!photos || photos.length === 0) return [];
 
-    const data: PhotoData[] = [];
-    const height = 9; // Range of height on tree
-    const maxRadius = 5.0; // Slightly outside the foliage radius (which is approx 5 at bottom)
-    
-    const count = uploadedPhotos.length;
+    const data: PhotoRenderData[] = [];
+    const height = 9.2;
+    const maxRadius = 5.0;
+    const count = photos.length;
 
     for (let i = 0; i < count; i++) {
-      // 1. Target Position
-      // Distributed nicely on the cone surface
-      const yNorm = 0.2 + (i / count) * 0.6; // Keep between 20% and 80% height
+      // 1. Formed Position: Golden Angle Spiral on cone
+      const yNorm = 0.18 + (i / count) * 0.64;
       const y = yNorm * height;
-      
-      // Radius decreases as we go up
-      const r = maxRadius * (1 - yNorm) + 0.8; // +0.8 to ensure it floats OUTSIDE leaves
-      
-      // Golden Angle Spiral for even distribution
-      const theta = i * 2.39996; // Golden angle in radians
-      
-      const targetPos = new THREE.Vector3(
-        r * Math.cos(theta),
-        y,
-        r * Math.sin(theta)
-      );
+      const r = maxRadius * (1 - yNorm) + 0.82;
+      const theta = i * 2.39996;
 
-      // 2. Chaos Position - Spread out and closer to camera
-      // Camera is at [0, 4, 20], Scene group offset is [0, -5, 0]
-      // So relative to scene, camera is at y=9
-      const relativeY = 5; // Lower position for better visibility
-      const relativeZ = 20; // Camera Z
-      
-      // Create positions spread widely around camera, very close
-      const angle = (i / count) * Math.PI * 2; // Distribute evenly
-      const distance = 3 + Math.random() * 4; // Distance 3-7 units (very close)
-      const heightSpread = (Math.random() - 0.5) * 8; // Height variation -4 to +4 (more spread)
-      
+      const targetPos = new THREE.Vector3(r * Math.cos(theta), y, r * Math.sin(theta));
+
+      // 2. Chaos Nebula Position: Panoramic floating gallery ring around tree & camera
+      const ringIndex = i % 2;
+      const angle = (i / count) * Math.PI * 2;
+      const radius = ringIndex === 0 ? 7.5 : 11.2;
+      const heightOffset = ((i % 5) - 2) * 1.65;
+
       const chaosPos = new THREE.Vector3(
-        distance * Math.cos(angle) * 1.2, // X spread wider
-        relativeY + heightSpread, // More vertical spread
-        relativeZ - 4 + distance * Math.sin(angle) * 0.5 // Very close to camera (Z ~16-19)
+        Math.cos(angle) * radius,
+        5.5 + heightOffset,
+        Math.sin(angle) * radius + 3.5
       );
 
       data.push({
-        id: i,
-        url: uploadedPhotos[i],
+        index: i,
+        photo: photos[i],
         chaosPos,
         targetPos,
-        speed: 0.8 + Math.random() * 1.5 // Variable speed
+        speed: 1.1 + (i % 5) * 0.25,
       });
     }
     return data;
-  }, [uploadedPhotos]);
+  }, [photos]);
 
-  // Update closest photo every frame when two hands are detected
+  // Track closest photo to camera (used both for two-hand preview & pinch gesture!)
   useFrame((state) => {
-    if (twoHandsDetected && groupRef.current && photoData.length > 0) {
-      // Get camera position in world coordinates
-      const cameraPos = state.camera.position.clone();
-      
-      let minDistance = Infinity;
-      let closestIndex = 0;
-      
-      // Check each photo's actual world position
-      groupRef.current.children.forEach((child, i) => {
-        if (i < photoData.length) {
-          // Get world position of the photo
-          const worldPos = new THREE.Vector3();
-          child.getWorldPosition(worldPos);
-          
-          const distance = worldPos.distanceTo(cameraPos);
-          if (distance < minDistance) {
-            minDistance = distance;
-            closestIndex = i;
-          }
+    if (!groupRef.current || photoData.length === 0) return;
+
+    const cameraPos = state.camera.position;
+    let minDistance = Infinity;
+    let nearest = 0;
+    const worldPos = new THREE.Vector3();
+
+    groupRef.current.children.forEach((child, i) => {
+      if (i < photoData.length) {
+        child.getWorldPosition(worldPos);
+        const dist = worldPos.distanceTo(cameraPos);
+        if (dist < minDistance) {
+          minDistance = dist;
+          nearest = i;
         }
-      });
-      
-      setClosestPhotoIndex(closestIndex);
-      
-      // Notify parent component about the closest photo
-      if (onClosestPhotoChange) {
-        onClosestPhotoChange(uploadedPhotos[closestIndex]);
       }
-    } else if (onClosestPhotoChange) {
-      // Clear the overlay when two hands are not detected
-      onClosestPhotoChange(null);
+    });
+
+    if (twoHandsDetected) {
+      if (closestIdx !== nearest) setClosestIdx(nearest);
+      if (lastReportedRef.current !== nearest) {
+        lastReportedRef.current = nearest;
+        onClosestPhotoChange?.(nearest);
+      }
+    } else {
+      if (closestIdx !== null) setClosestIdx(null);
+      if (lastReportedRef.current !== null) {
+        lastReportedRef.current = null;
+        onClosestPhotoChange?.(null);
+      }
     }
   });
 
   return (
     <group ref={groupRef}>
-      {photoData.map((data, i) => (
-        <PolaroidItem 
-          key={i} 
-          index={i} 
-          data={data} 
+      {photoData.map((data) => (
+        <PolaroidItem
+          key={data.photo.id ?? data.index}
+          data={data}
           mode={mode}
+          isHighlighted={closestIdx === data.index}
           onClick={onPhotoClick}
         />
       ))}

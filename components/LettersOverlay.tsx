@@ -17,12 +17,16 @@ interface LetterPosition {
 }
 
 interface LettersOverlayProps {
-  isActive: boolean;
-  letterCount?: number; // Number of letters to display
-  isGiftBoxOpen: boolean; // Whether gift box is open
+  letterCount?: number;
+  isGiftBoxOpen: boolean;
+  onLetterOpenSound?: () => void;
 }
 
-export const LettersOverlay: React.FC<LettersOverlayProps> = ({ isActive, letterCount = 5, isGiftBoxOpen }) => {
+export const LettersOverlay: React.FC<LettersOverlayProps> = ({
+  letterCount = 6,
+  isGiftBoxOpen,
+  onLetterOpenSound,
+}) => {
   const [letters, setLetters] = useState<Letter[]>([]);
   const [positions, setPositions] = useState<LetterPosition[]>([]);
   const [selectedLetter, setSelectedLetter] = useState<Letter | null>(null);
@@ -30,107 +34,67 @@ export const LettersOverlay: React.FC<LettersOverlayProps> = ({ isActive, letter
   const [animationState, setAnimationState] = useState<'flying-out' | 'flying-in' | 'orbiting'>('orbiting');
   const [showLetters, setShowLetters] = useState(false);
 
-  // Load letters from JSON file
+  const generatePositionAroundTree = (index: number, total: number): LetterPosition => {
+    const centerX = 50;
+    const centerY = 48;
+    const radiusX = 18 + (index % 2) * 7;
+    const radiusY = 14 + (index % 3) * 4;
+    const baseAngle = (index / total) * 360 - 30;
+    const angleRad = (baseAngle * Math.PI) / 180;
+
+    return {
+      x: centerX + radiusX * Math.cos(angleRad),
+      y: centerY + radiusY * Math.sin(angleRad),
+      angle: baseAngle,
+    };
+  };
+
   useEffect(() => {
     const loadLetters = async () => {
       try {
         const response = await fetch('/letter/letters.json');
         if (!response.ok) throw new Error('Failed to load letters');
-
         const data: Letter[] = await response.json();
 
-        // Limit to letterCount, repeat if necessary
         const selectedLetters: Letter[] = [];
         for (let i = 0; i < letterCount; i++) {
           selectedLetters.push(data[i % data.length]);
         }
         setLetters(selectedLetters);
-
-        // Generate positions around the tree (circular orbit)
-        const newPositions: LetterPosition[] = selectedLetters.map((_, index) =>
-          generatePositionAroundTree(index, letterCount)
-        );
-        setPositions(newPositions);
-        setIsLoading(false);
+        setPositions(selectedLetters.map((_, idx) => generatePositionAroundTree(idx, letterCount)));
       } catch (error) {
         console.error('Error loading letters:', error);
+      } finally {
         setIsLoading(false);
       }
     };
 
-    if (isActive) {
-      loadLetters();
-    }
-  }, [isActive, letterCount]);
+    loadLetters();
+  }, [letterCount]);
 
-  // Generate position around the tree in a circular pattern
-  const generatePositionAroundTree = (index: number, total: number): LetterPosition => {
-    // Tree is at center (50%, 50%)
-    const centerX = 50;
-    const centerY = 50;
-
-    // Radius of orbit - keep letters close to tree (15-25% of screen)
-    const radiusX = 15 + Math.random() * 10; // 15-25% horizontal
-    const radiusY = 12 + Math.random() * 8;  // 12-20% vertical (slightly less for better visual)
-
-    // Evenly distribute letters around the circle, with some randomness
-    const baseAngle = (index / total) * 360;
-    const randomOffset = (Math.random() - 0.5) * 30; // ±15 degrees randomness
-    const angle = baseAngle + randomOffset;
-
-    // Calculate position on ellipse
-    const angleRad = (angle * Math.PI) / 180;
-    const x = centerX + radiusX * Math.cos(angleRad);
-    const y = centerY + radiusY * Math.sin(angleRad);
-
-    return { x, y, angle };
-  };
-
-  const handleLetterClick = (letter: Letter) => {
-    setSelectedLetter(letter);
-  };
-
-  const handleCloseModal = () => {
-    setSelectedLetter(null);
-  };
-
-  // Handle gift box open/close animation
   useEffect(() => {
-    if (!isActive || isLoading) return;
+    if (isLoading) return;
 
     if (isGiftBoxOpen) {
-      // Flying out animation
       setAnimationState('flying-out');
       setShowLetters(true);
-
-      // After flying out, switch to orbiting
       const timer = setTimeout(() => {
         setAnimationState('orbiting');
-      }, 1800); // Match flyOutFromGift duration
-
+      }, 1800);
       return () => clearTimeout(timer);
-    } else {
-      // Flying in animation
-      if (showLetters) {
-        setAnimationState('flying-in');
-
-        // After flying in, hide letters
-        const timer = setTimeout(() => {
-          setShowLetters(false);
-        }, 1500); // Match flyIntoGift duration
-
-        return () => clearTimeout(timer);
-      }
+    } else if (showLetters) {
+      setAnimationState('flying-in');
+      const timer = setTimeout(() => {
+        setShowLetters(false);
+      }, 1450);
+      return () => clearTimeout(timer);
     }
-  }, [isGiftBoxOpen, isActive, isLoading, showLetters]);
+  }, [isGiftBoxOpen, isLoading, showLetters]);
 
-  if (!isActive) return null;
-  if (isLoading) return null;
-  if (!showLetters) return null;
+  if (isLoading || !showLetters) return null;
 
   return (
     <>
-      {/* Letters overlay - only show when no modal is open */}
       {!selectedLetter && (
         <div className="fixed inset-0 z-40 pointer-events-none">
           <div className="relative w-full h-full pointer-events-none">
@@ -139,7 +103,10 @@ export const LettersOverlay: React.FC<LettersOverlayProps> = ({ isActive, letter
                 key={`letter-${index}`}
                 color={letter.color}
                 position={positions[index]}
-                onClick={() => handleLetterClick(letter)}
+                onClick={() => {
+                  onLetterOpenSound?.();
+                  setSelectedLetter(letter);
+                }}
                 index={index}
                 angle={positions[index].angle}
                 animationState={animationState}
@@ -149,9 +116,8 @@ export const LettersOverlay: React.FC<LettersOverlayProps> = ({ isActive, letter
         </div>
       )}
 
-      {/* Letter modal */}
       {selectedLetter && (
-        <LetterModal letter={selectedLetter} onClose={handleCloseModal} />
+        <LetterModal letter={selectedLetter} onClose={() => setSelectedLetter(null)} />
       )}
     </>
   );
