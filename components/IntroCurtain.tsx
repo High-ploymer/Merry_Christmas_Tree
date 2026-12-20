@@ -15,11 +15,8 @@ export const IntroCurtain: React.FC<IntroCurtainProps> = ({ onStart }) => {
 
   return (
     <div
-      className={`invitation fixed inset-0 z-50 flex items-center justify-center p-6 transition-all duration-1000 ${
-        isOpening
-          ? 'opacity-0 scale-110 pointer-events-none'
-          : 'opacity-100 scale-100 pointer-events-auto'
-      }`}
+      className="invitation fixed inset-0 z-50 flex items-center justify-center p-6"
+      aria-busy={isOpening}
     >
       {/* Translucent dark emerald backdrop allowing glimmering 3D stardust behind */}
       <div className="absolute inset-0 bg-gradient-to-b from-black/85 via-[#03170e]/80 to-black/90 backdrop-blur-md"></div>
@@ -64,7 +61,7 @@ export const IntroCurtain: React.FC<IntroCurtainProps> = ({ onStart }) => {
 
             <div className="mt-5 text-sm font-serif tracking-[0.2em] text-[#FFD700] group-hover:text-white transition-colors flex items-center gap-2">
               <span>✨</span>
-              <span>点击火漆印 · 点亮圣诞树</span>
+              <span role="status">{isOpening ? '正在点亮圣诞树…' : '点击火漆印 · 点亮圣诞树'}</span>
               <span>✨</span>
             </div>
             <div className="mt-1.5 text-[11px] text-[#F5E6BF]/50 font-serif">

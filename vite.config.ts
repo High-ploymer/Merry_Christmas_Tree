@@ -31,6 +31,29 @@ function copyMediaPipeWasmPlugin(): Plugin {
   };
 }
 
+// Build only from the public thumbnails. Originals and modal images stay untouched.
+function treePreviews(): Plugin {
+  return {
+    name: 'tree-previews',
+    apply: 'build',
+    async buildStart() {
+      const {default: sharp} = await import('sharp');
+      const root = path.join(__dirname, 'public');
+      const photos = JSON.parse(fs.readFileSync(path.join(root,'photos/photos.json'),'utf8'));
+      const previews: Record<string,string> = {};
+      for (const {thumbUrl} of photos) {
+        if (!/^\/photos\/thumbs\/[\w-]+\.jpe?g$/i.test(thumbUrl)) continue;
+        const source = path.join(root, thumbUrl);
+        if (!fs.existsSync(source)) continue;
+        const webp = await sharp(source).rotate()
+          .resize(256,256,{fit:'inside',withoutEnlargement:true}).webp({quality:82}).toBuffer();
+        previews[thumbUrl] = 'data:image/webp;base64,' + webp.toString('base64');
+      }
+      this.emitFile({type: 'asset',fileName:'photos/tree-previews.json',source:JSON.stringify(previews)});
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   // Only explicitly provisioned, untracked local credentials may enable HTTPS.
   const localTLS = mode === 'local-https';
@@ -63,15 +86,13 @@ export default defineConfig(({ mode }) => {
       minify: 'esbuild',
       rollupOptions: {
         output: {
-          manualChunks: {
-            'react-vendor': ['react', 'react-dom'],
-            'three-vendor': ['three', '@react-three/fiber', '@react-three/drei'],
-            'postprocessing-vendor': ['@react-three/postprocessing', 'postprocessing'],
+          manualChunks(id) {
+            if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react-vendor';
           },
         },
       },
     },
-    plugins: [react(), copyMediaPipeWasmPlugin()],
+    plugins: [react(), copyMediaPipeWasmPlugin(), treePreviews()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

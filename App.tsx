@@ -1,6 +1,5 @@
 import React, { useState, Suspense, useEffect, useCallback } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { Loader } from '@react-three/drei';
 import { Experience } from './components/Experience';
 import { UIOverlay } from './components/UIOverlay';
 import { GestureController } from './components/GestureController';
@@ -9,7 +8,6 @@ import { ZoomControls } from './components/ZoomControls';
 import { LettersOverlay } from './components/LettersOverlay';
 import { GiftBox } from './components/GiftBox';
 import { PolaroidModal } from './components/PolaroidModal';
-import { IntroCurtain } from './components/IntroCurtain';
 import { WishNavigator } from './components/WishNavigator';
 import { WishModal } from './components/WishModal';
 import { soundEngine } from './utils/soundEngine';
@@ -33,7 +31,7 @@ const DEFAULT_SEED_WISHES: WishItem[] = [
   },
 ];
 
-class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+class ErrorBoundary extends React.Component<{ children: React.ReactNode; onReady: () => void }, { hasError: boolean }> {
   constructor(props: any) {
     super(props);
     this.state = { hasError: false };
@@ -44,6 +42,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   }
 
   componentDidCatch(error: any, errorInfo: any) {
+    this.props.onReady();
     console.error('Error loading 3D scene:', error, errorInfo);
   }
 
@@ -83,9 +82,19 @@ function buildFallbackPhotos(): PhotoItem[] {
   });
 }
 
-export default function App() {
+async function loadTreePreviews(): Promise<Record<string, string>> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const response = await fetch('/photos/tree-previews.json', {signal: ctl.signal});
+    if (response.ok) return await response.json();
+  } catch { /* Keep the ordinary thumbnail path. */ }
+  finally { clearTimeout(timer); }
+  return {};
+}
+
+export default function App({hasStarted, onReady}: {hasStarted: boolean; onReady: () => void}) {
   // Start in CHAOS behind the wax-seal intro curtain; crystallizes into FORMED when opened!
-  const [hasStarted, setHasStarted] = useState(false);
   const [mode, setMode] = useState<TreeMode>(TreeMode.CHAOS);
 
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
@@ -145,11 +154,16 @@ export default function App() {
           localStorage.removeItem('merry_christmas_tree_photos_v2');
         } catch {}
 
-        const res = await fetch(`/photos/photos.json?t=${Date.now()}`);
+        const [res, previews] = await Promise.all([
+          fetch('/photos/photos.json', {cache:'no-cache'}),
+          import.meta.env.PROD ? loadTreePreviews() : Promise.resolve({}),
+        ]);
         if (res.ok) {
           const data: PhotoItem[] = await res.json();
           if (Array.isArray(data) && data.length > 0) {
-            setPhotos(data);
+            // Previews are generated from the same thumbnails during the production build.
+            // A missing pack, or an older deployment, falls back to the regular thumbnails.
+            setPhotos(data.map(photo => ({...photo, treeUrl: previews[photo.thumbUrl || '']})));
             return;
           }
         }
@@ -188,16 +202,22 @@ export default function App() {
     });
   }, []);
 
-  // Open wax-seal intro card -> start music box & crystallize golden stardust into Christmas tree
-  const handleStartExperience = () => {
-    setHasStarted(true);
+  useEffect(() => {
+    if (!hasStarted) return;
     setMode(TreeMode.FORMED);
-    soundEngine.playChime();
-    setTimeout(() => {
+    const timer = window.setTimeout(() => {
       soundEngine.startBgm();
       setIsMusicPlaying(true);
     }, 350);
-  };
+    return () => window.clearTimeout(timer);
+  }, [hasStarted]);
+
+  // The large handwriting family is only needed for full-size photos and wishes.
+  useEffect(() => {
+    if (selectedPhotoIndex !== null || isWishModalOpen || closestPhotoIndex !== null) {
+      void import('@fontsource/ma-shan-zheng').catch(() => {});
+    }
+  }, [selectedPhotoIndex, isWishModalOpen, closestPhotoIndex]);
 
   const handleToggleMusic = () => {
     const playing = soundEngine.toggleBgm();
@@ -272,7 +292,7 @@ export default function App() {
 
   return (
     <div className={(featuredWish ? 'wish-stage-active ' : '') + "tree-stage w-full h-full relative bg-gradient-to-b from-[#010503] via-[#02170d] to-[#08291b] overflow-hidden"}>
-      <ErrorBoundary>
+      <ErrorBoundary onReady={onReady}>
         <Canvas
           dpr={[1, 2]}
           camera={{ position: [0, 4, 24], fov: 45 }}
@@ -281,6 +301,7 @@ export default function App() {
         >
           <Suspense fallback={null}>
             <Experience
+              onReady={onReady}
               mode={featuredWish ? TreeMode.FORMED : mode}
               featured={featuredWish}
               flying={!!flightId}
@@ -306,16 +327,6 @@ export default function App() {
           </Suspense>
         </Canvas>
       </ErrorBoundary>
-
-      <Loader
-        containerStyles={{ background: '#010503' }}
-        innerStyles={{ width: '280px', height: '6px', background: '#1c2b23', borderRadius: '999px' }}
-        barStyles={{ background: '#D4AF37', height: '6px', borderRadius: '999px' }}
-        dataStyles={{ color: '#D4AF37', fontFamily: '"Noto Serif SC", serif', fontSize: '12px' }}
-      />
-
-      {/* Wax-Seal Opening Invitation Curtain */}
-      {!hasStarted && <IntroCurtain onStart={handleStartExperience} />}
 
       {/* Main HUD & Controls (visible once curtain opens) */}
       {hasStarted && (

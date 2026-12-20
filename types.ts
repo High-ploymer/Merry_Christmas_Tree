@@ -20,6 +20,7 @@ export interface PhotoItem {
   id: number;
   url: string;
   thumbUrl?: string;
+  treeUrl?: string;
   caption: string;
   date?: string;
   backNote?: string;

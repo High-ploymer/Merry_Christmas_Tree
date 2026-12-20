@@ -45,7 +45,7 @@ function createCaptionTexture(caption: string, date?: string, hasError = false):
   const fontSize = displayText.length > 14 ? 30 : displayText.length > 10 ? 34 : 38;
 
   ctx.fillStyle = hasError ? '#8B0000' : '#2c251e';
-  ctx.font = `600 ${fontSize}px "Ma Shan Zheng", "ZCOOL XiaoWei", "Noto Serif SC", "PingFang SC", serif`;
+  ctx.font = `600 ${fontSize}px "Tree Captions", "ZCOOL XiaoWei", "Noto Serif SC", "PingFang SC", serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -83,16 +83,16 @@ const PolaroidItem: React.FC<{
   useEffect(() => {
     let active = true;
     if (typeof document !== 'undefined' && (document as any).fonts?.ready) {
-      (document as any).fonts.ready.then(() => {
+      document.fonts.load('600 34px "Tree Captions"', data.photo.caption).then(() => {
         if (active) setFontReady(true);
-      });
+      }).catch(() => {});
     }
     return () => {
       active = false;
     };
   }, []);
 
-  const textureUrl = data.photo.thumbUrl || data.photo.url;
+  const textureUrl = data.photo.treeUrl || data.photo.thumbUrl || data.photo.url;
 
   useEffect(() => {
     let isMounted = true;
@@ -113,7 +113,8 @@ const PolaroidItem: React.FC<{
         () => {
           if (!isMounted) return;
           if (allowFallback && url !== data.photo.url) {
-            loadImg(data.photo.url, false);
+            const next = url === data.photo.treeUrl && data.photo.thumbUrl ? data.photo.thumbUrl : data.photo.url;
+            loadImg(next, next !== data.photo.url);
           } else {
             setError(true);
           }
@@ -125,7 +126,7 @@ const PolaroidItem: React.FC<{
     return () => {
       isMounted = false;
     };
-  }, [textureUrl, data.photo.url]);
+  }, [textureUrl, data.photo.thumbUrl, data.photo.url]);
 
   // Re-generate 3D Chinese caption texture dynamically whenever caption/date changes or webfont finishes loading
   const captionTexture = useMemo(

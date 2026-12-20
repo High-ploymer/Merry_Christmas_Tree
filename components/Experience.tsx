@@ -1,8 +1,9 @@
 import React, { useRef, useEffect, useLayoutEffect } from 'react';
-import { Environment, OrbitControls, ContactShadows } from '@react-three/drei';
+import { OrbitControls, ContactShadows } from '@react-three/drei';
 import { EffectComposer, Bloom, Vignette, Noise } from '@react-three/postprocessing';
 import { BlendFunction } from 'postprocessing';
 import { useFrame, useThree } from '@react-three/fiber';
+import { TreeLighting } from './TreeLighting';
 import { Foliage } from './Foliage';
 import { Ornaments } from './Ornaments';
 import { Polaroids } from './Polaroids';
@@ -14,6 +15,7 @@ import { WishingStars } from './WishingStars';
 import { PhotoItem, TreeMode, WishItem } from '../types';
 
 interface ExperienceProps {
+  onReady: () => void;
   mode: TreeMode;
   handPosition: { x: number; y: number; detected: boolean };
   photos: PhotoItem[];
@@ -32,6 +34,7 @@ interface ExperienceProps {
 
 export const Experience: React.FC<ExperienceProps> = ({
   mode,
+  onReady,
   handPosition,
   photos,
   wishes,
@@ -59,6 +62,14 @@ export const Experience: React.FC<ExperienceProps> = ({
     camera.zoom = compact ? Math.min(1, span * size.width / size.height / 12.2, span * freeHeight / 16.2) : 1;
     camera.updateProjectionMatrix();
   }, [camera, compact, size.width, size.height]);
+
+  const reported = useRef(false);
+  useFrame(() => {
+    if (!reported.current) {
+      reported.current = true;
+      requestAnimationFrame(onReady);
+    }
+  });
 
   const updateFocus = useWishCamera();
   const controlsRef = useRef<any>(null);
@@ -161,7 +172,7 @@ export const Experience: React.FC<ExperienceProps> = ({
       <fog attach="fog" args={['#020a06', 36, 98]} />
 
       {/* Luxury Lighting with Gentle Music Pulse (100% local HDR, zero external CDN dependency) */}
-      <Environment files="/hdri/st_fagans_interior_1k.hdr" background={false} blur={0.8} />
+      <TreeLighting />
 
       <ambientLight intensity={0.24 + musicPulse * 0.05} color="#064e2c" />
       <spotLight

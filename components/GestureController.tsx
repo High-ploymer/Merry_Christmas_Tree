@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+import type { HandLandmarker } from '@mediapipe/tasks-vision';
 import { TreeMode } from '../types';
 
 interface GestureControllerProps {
@@ -69,6 +69,8 @@ export const GestureController: React.FC<GestureControllerProps> = ({
 
       try {
         // Load MediaPipe WASM directly from local /wasm directory (zero external CDN dependency)
+        const {FilesetResolver, HandLandmarker} = await import('@mediapipe/tasks-vision');
+        if (isCancelled) return;
         const vision = await FilesetResolver.forVisionTasks('/wasm');
         if (isCancelled) return;
 

@@ -238,6 +238,7 @@ class ChristmasSoundEngine {
   // Sparkling golden wind-chime sound (mode toggle, opening curtain, hanging wish star)
   public playChime() {
     if (this.isMuted && !this.ctx) return;
+    this.ensureContext(); // Unlock iOS audio synchronously within the first tap.
     const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
     notes.forEach((freq, idx) => {
       setTimeout(() => {

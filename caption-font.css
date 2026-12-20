@@ -1,0 +1,7 @@
+/* Same handwriting as the full photo viewer, subset for the small 3D captions. */
+@font-face {
+  font-family: 'Tree Captions';
+  src: url('/fonts/tree-captions.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
