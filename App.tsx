@@ -147,22 +147,17 @@ export default function App() {
     loadPhotosConfig();
   }, []);
 
-  // Load persisted wishes (IndexedDB + optional Cloudflare KV/R2 sync)
+  // Keep old local wishes on this device. Never persist private cloud data in IndexedDB.
   useEffect(() => {
     let mounted = true;
     const initWishes = async () => {
       const local = await loadLocalWishes(DEFAULT_SEED_WISHES);
-      if (mounted) setWishes(local);
-
+      if (!mounted) return;
+      const personal = local.filter(w=>w.canDelete===undefined);
+      setWishes(personal);
       const remote = await fetchRemoteWishes();
       if (mounted && remote !== null) {
-        // Merge unique wishes by id so neither seed/local nor remote wishes are lost
-        const mergedMap = new Map<string, WishItem>();
-        local.filter(w => w.canDelete === undefined).forEach(w => mergedMap.set(w.id, w));
-        remote.forEach((w) => mergedMap.set(w.id, w));
-        const merged = Array.from(mergedMap.values());
-        setWishes(merged);
-        saveLocalWishes(merged);
+        setWishes(prev=>Array.from(new Map([...prev,...remote].map(w=>[w.id,w])).values()));
       }
     };
     initWishes();
@@ -213,33 +208,16 @@ export default function App() {
     showToast('💫 心形烟花与金色流星雨已绽放！');
   }, [showToast]);
 
-  const handleAddWish = (newWish: WishItem) => {
+  const handleAddWish = async (newWish: WishItem) => {
+    const saved = await pushRemoteWish(newWish);
     soundEngine.playChime();
-    setWishes((prev) => {
-      const updated = [...prev, newWish];
-      saveLocalWishes(updated);
+    setWishes(prev => {
+      const updated = [...prev.filter(w=>w.id!==newWish.id), saved || newWish];
+      if (!saved) saveLocalWishes(updated.filter(w=>w.canDelete===undefined));
       return updated;
     });
-
-    // Non-blocking sync to cloud if Cloudflare KV/R2 is configured
-    pushRemoteWish(newWish).then((remoteSaved) => {
-      if (remoteSaved) {
-        setWishes((prev) => {
-          const updated = prev.map((w) => (w.id === newWish.id ? remoteSaved : w));
-          saveLocalWishes(updated);
-          return updated;
-        });
-      }
-    });
-
-    if (mode !== TreeMode.FORMED) {
-      setMode(TreeMode.FORMED);
-    }
-    showToast(
-      newWish.imageUrl
-        ? '🌟 带着拍立得照片的许愿星正飞向圣诞树梢！'
-        : '🌟 你的许愿星正飞向圣诞树梢！'
-    );
+    setMode(TreeMode.FORMED);
+    showToast(saved ? '🌟 已寄到站主的许愿信箱' : '未确认送达，已尝试保存在本机。请联网刷新后查看');
   };
 
   const handleDeleteWish = async (id: string) => {
@@ -251,7 +229,7 @@ export default function App() {
     }
     setWishes((prev) => {
       const updated = prev.filter((w) => w.id !== id);
-      saveLocalWishes(updated);
+      saveLocalWishes(updated.filter(w=>w.canDelete===undefined));
       return updated;
     });
     showToast('已摘下该许愿星');

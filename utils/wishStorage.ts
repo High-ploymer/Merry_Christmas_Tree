@@ -125,10 +125,7 @@ export async function saveLocalWishes(wishes: WishItem[]): Promise<void> {
   }
 }
 
-/**
- * Optional Cloud Sync: If deployed on Vercel with Cloudflare KV & R2 configured,
- * fetches shared wishes from /api/wishes; silently falls back to local wishes otherwise.
- */
+// Only fetch wishes tied to this browser. Never upload stored local wishes.
 export async function fetchRemoteWishes(): Promise<WishItem[] | null> {
   try {
     const res = await fetch('/api/wishes', { method: 'GET' });
@@ -146,7 +143,8 @@ export async function pushRemoteWish(wish: WishItem): Promise<WishItem | null> {
     const res = await fetch('/api/wishes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ wish }),
+      body: JSON.stringify({ wish, privateInbox:true }),
+      signal: AbortSignal.timeout?.(25000),
     });
     if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) return null;
     const data = await res.json();

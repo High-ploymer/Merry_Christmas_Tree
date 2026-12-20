@@ -12,6 +12,7 @@ import '@fontsource/dancing-script/700.css';
 import './index.css';
 
 import App from './App';
+const Inbox = React.lazy(() => import('./components/Inbox'));
 import './mobile.css';
 
 const rootElement = document.getElementById('root');
@@ -22,6 +23,8 @@ if (!rootElement) {
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
-    <App />
+    {['/inbox','/inbox/'].includes(location.pathname)
+      ? <React.Suspense fallback={null}><Inbox /></React.Suspense>
+      : <App />}
   </React.StrictMode>
 );

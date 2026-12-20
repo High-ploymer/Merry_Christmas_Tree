@@ -1,0 +1,23 @@
+.inbox{height:100%;overflow:auto;color:#f7eed4;background:radial-gradient(ellipse at 50% 23%,#143f32,transparent 66%),#04110e;font-family:serif;user-select:text;line-height:1.65;letter-spacing:.03em}
+.mail-wrap{width:min(100%,660px);margin:auto;padding:calc(20px + env(safe-area-inset-top)) 20px calc(48px + env(safe-area-inset-bottom))}
+.inbox header,.inbox article>div{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.inbox header,.mail-refresh{font-size:14px;color:#e7cf96}
+.inbox button,.inbox a{min-height:44px;display:flex;align-items:center;justify-content:center}
+.inbox button:disabled{opacity:.6}
+.mail-heading{text-align:center;margin:18px 0 4px}
+.inbox-login .mail-heading{margin-top:clamp(20px,12vh,130px);margin-bottom:28px}
+.mail-heading svg{margin:auto;color:#e8c782}
+.mail-heading h1{font-weight:600;font-size:32px;letter-spacing:.15em;padding-left:.15em;color:#fff1c8;margin:8px auto}
+.mail-heading p,.inbox time,.inbox form p,.inbox figcaption{font-size:13px;color:#bfccb9}
+.inbox form{max-width:340px;margin:auto;font-size:14px}
+.inbox input{display:block;margin:7px 0 18px;background:#03100ca8;border:1px solid #be995999;border-radius:12px;padding:13px;width:100%;font-size:16px;outline-color:#ffd88c}
+.inbox form button{width:100%;background:linear-gradient(110deg,#d3ac65,#ffeaba,#ddb76f);color:#13281e;border-radius:40px;min-height:50px;font-size:16px;letter-spacing:.12em;font-weight:bold}
+.inbox form p,.mail-empty,.inbox [role=status]{margin:18px auto;text-align:center;font-size:13px}
+.inbox [role=status]{color:#ffcf94}
+.mail-refresh{margin:6px auto 22px;padding:0 24px;border:1px solid #be99597a;border-radius:44px}
+.inbox article{background:#132c24c9;border:1px solid #ab905c55;border-radius:16px;padding:clamp(16px,4vw,26px);margin-bottom:16px;overflow-wrap:anywhere}
+.inbox article strong{color:#f4d492}
+.inbox article p{white-space:pre-wrap;line-height:1.95;margin-top:14px}
+.inbox figure{margin-top:15px;text-align:center}
+.inbox figure img{max-height:62vh;object-fit:contain;border-radius:9px;margin:auto}
+.inbox figcaption{margin-top:10px}

@@ -14,7 +14,7 @@ interface WishModalProps {
   isOpen: boolean;
   viewingWish: WishItem | null;
   existingCount: number;
-  onAddWish: (wish: WishItem) => void;
+  onAddWish: (wish: WishItem) => Promise<void>;
   onDeleteWish?: (id: string) => void;
   onSwitchToCreate: () => void;
   onClose: () => void;
@@ -29,6 +29,7 @@ export const WishModal: React.FC<WishModalProps> = ({
   onSwitchToCreate,
   onClose,
 }) => {
+  const [sending,setSending] = useState(false);
   const [text, setText] = useState('');
   const [author, setAuthor] = useState('');
   const [selectedColor, setSelectedColor] = useState(STAR_COLORS[0].hex);
@@ -63,9 +64,9 @@ export const WishModal: React.FC<WishModalProps> = ({
     }
   };
 
-  const canSubmit = Boolean(text.trim() || uploadedImage) && !isProcessingImg;
+  const canSubmit = Boolean(text.trim() || uploadedImage) && !isProcessingImg && !sending;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
 
@@ -93,7 +94,8 @@ export const WishModal: React.FC<WishModalProps> = ({
       ...(uploadedImage && imageCaption.trim() ? { imageCaption: imageCaption.trim() } : {}),
     };
 
-    onAddWish(newWish);
+    setSending(true);
+    try { await onAddWish(newWish); } finally { setSending(false); }
 
     // Reset form
     setText('');
@@ -106,7 +108,7 @@ export const WishModal: React.FC<WishModalProps> = ({
   return (
     <div
       className="wish-viewer fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in"
-      onClick={onClose}
+      onClick={sending ? undefined : onClose}
     >
       <div className="absolute inset-0 bg-black/78 backdrop-blur-md"></div>
 
@@ -115,7 +117,7 @@ export const WishModal: React.FC<WishModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <button
-          onClick={onClose}
+          onClick={sending ? undefined : onClose}
           className="absolute top-4 right-4 w-8 h-8 rounded-full border border-[#D4AF37]/40 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-colors flex items-center justify-center text-sm"
           aria-label="关闭弹窗"
         >
@@ -141,6 +143,11 @@ export const WishModal: React.FC<WishModalProps> = ({
               来自 {viewingWish.author} 的心愿
             </h3>
 
+            {viewingWish.id.startsWith('wish-') && (
+              <p className="mt-1 text-xs text-[#F5E6BF]/70">
+                {viewingWish.canDelete ? '已送达站主 · 仅你和站主可见' : '本机记录 · 尚未确认送达'}
+              </p>
+            )}
             {/* Optional Polaroid Card when wish includes an uploaded photo */}
             {viewingWish.imageUrl && (
               <div className="mt-4 mx-auto max-w-[300px] bg-[#fcfaf4] p-3 pb-4 rounded-[4px] shadow-2xl border border-[#e6dec8] text-[#2a231d]">
@@ -200,11 +207,11 @@ export const WishModal: React.FC<WishModalProps> = ({
               <div className="text-3xl mb-1">🌟</div>
               <h3 className="text-xl font-bold text-[#FFD700]">挂上一颗圣诞许愿星</h3>
               <p className="text-xs text-[#F5E6BF]/70 mt-1">
-                可以单纯写下心愿，也可以附上一张照片与配文一起挂上树梢
+                心愿、署名和照片会寄给站主。仅站主和使用此浏览器的你可见。
               </p>
             </div>
 
-            <div className="space-y-3.5">
+            <fieldset disabled={sending} className="space-y-3.5 min-w-0">
               {/* 1. Star Color */}
               <div>
                 <label className="block text-xs text-[#D4AF37] mb-1.5">选择星光颜色</label>
@@ -343,9 +350,9 @@ export const WishModal: React.FC<WishModalProps> = ({
                 disabled={!canSubmit}
                 className="w-full py-3 rounded-full bg-gradient-to-r from-[#D4AF37] via-[#FFE484] to-[#D4AF37] disabled:opacity-40 disabled:cursor-not-allowed text-black font-bold text-sm tracking-wider shadow-[0_0_25px_rgba(212,175,55,0.5)] hover:scale-[1.02] active:scale-[0.98] transition-all"
               >
-                {uploadedImage ? '✨ 带着照片与心愿飞上树梢' : '✨ 化作许愿星飞向树梢'}
+                {sending ? '正在寄送…' : uploadedImage ? '✨ 带着照片与心愿飞上树梢' : '✨ 化作许愿星飞向树梢'}
               </button>
-            </div>
+            </fieldset>
           </form>
         )}
       </div>
