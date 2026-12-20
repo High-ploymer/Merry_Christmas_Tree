@@ -6,6 +6,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Foliage } from './Foliage';
 import { Ornaments } from './Ornaments';
 import { Polaroids } from './Polaroids';
+import { Reindeer } from './Reindeer';
 import { TreeStar } from './TreeStar';
 import { WinterTheater } from './WinterTheater';
 import { useWishCamera } from './useWishCamera';
@@ -187,6 +188,7 @@ export const Experience: React.FC<ExperienceProps> = ({
         />
         <WishingStars mode={mode} wishes={wishes} featured={featured} flying={flying} onSelectWish={onSelectWish} />
         <TreeStar mode={mode} />
+        <Reindeer active={mode===TreeMode.FORMED && !featured} />
 
         <ContactShadows
           opacity={0.68}
