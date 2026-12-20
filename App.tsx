@@ -305,6 +305,10 @@ export default function App({hasStarted, onReady}: {hasStarted: boolean; onReady
               mode={featuredWish ? TreeMode.FORMED : mode}
               featured={featuredWish}
               flying={!!flightId}
+              quiet={isAnyModalOpen || closestPhotoIndex !== null}
+              fireworks={isFireworksActive}
+              burst={specialBurstSignal}
+              gift={isGiftBoxOpen}
               handPosition={handPosition}
               photos={photos}
               wishes={wishes}

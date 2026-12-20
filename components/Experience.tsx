@@ -9,6 +9,7 @@ import { Ornaments } from './Ornaments';
 import { Polaroids } from './Polaroids';
 import { Reindeer } from './Reindeer';
 import { TreeStar } from './TreeStar';
+import { NightSky, SceneEvents } from './NightSky';
 import { WinterTheater } from './WinterTheater';
 import { useWishCamera } from './useWishCamera';
 import { WishingStars } from './WishingStars';
@@ -22,6 +23,10 @@ interface ExperienceProps {
   wishes: WishItem[];
   featured?: WishItem;
   flying: boolean;
+  quiet: boolean;
+  fireworks: boolean;
+  burst: number;
+  gift: boolean;
   twoHandsDetected: boolean;
   onClosestPhotoChange?: (index: number | null) => void;
   onPhotoClick?: (index: number) => void;
@@ -39,7 +44,7 @@ export const Experience: React.FC<ExperienceProps> = ({
   photos,
   wishes,
   featured,
-  flying,
+  flying, quiet, fireworks, burst, gift,
   twoHandsDetected,
   onClosestPhotoChange,
   onPhotoClick,
@@ -50,6 +55,15 @@ export const Experience: React.FC<ExperienceProps> = ({
   musicPulse = 0,
 }) => {
   const { camera, size } = useThree();
+  const cue = useRef({x:0,light:0}).current;
+  const [reduced,setReduced] = React.useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(()=>{
+    const media=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync=()=>setReduced(media.matches);
+    media.addEventListener?.('change',sync);
+    return ()=>media.removeEventListener?.('change',sync);
+  },[]);
+  const events: SceneEvents = {quiet, fireworks, burst, gift, flying, reduced};
   const compact = size.width < 960 || size.height <= 500;
   // The formed tree extends from -5 to +9. Center it between the title and dock.
   const targetY = compact ? 1.4 : 4;
@@ -168,6 +182,7 @@ export const Experience: React.FC<ExperienceProps> = ({
         }}
       />
 
+      <NightSky active={mode===TreeMode.FORMED && !featured} events={events} cue={cue}/>
       {/* Atmospheric Fog for Depth */}
       <fog attach="fog" args={['#020a06', 36, 98]} />
 
@@ -199,7 +214,7 @@ export const Experience: React.FC<ExperienceProps> = ({
         />
         <WishingStars mode={mode} wishes={wishes} featured={featured} flying={flying} onSelectWish={onSelectWish} />
         <TreeStar mode={mode} />
-        <Reindeer active={mode===TreeMode.FORMED && !featured} />
+        <Reindeer events={events} cue={cue} active={mode===TreeMode.FORMED && !featured} />
 
         <ContactShadows
           opacity={0.68}

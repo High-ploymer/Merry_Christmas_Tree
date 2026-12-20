@@ -235,6 +235,12 @@ class ChristmasSoundEngine {
     return this.isPlayingBgm && !this.isMuted;
   }
 
+  public playFawnBell() {
+    if (!this.getIsPlaying()) return;
+    this.playMusicBoxTine(1318.51, .065, .88);
+    this.playMusicBoxTine(1975.53, .033, .59);
+  }
+
   // Sparkling golden wind-chime sound (mode toggle, opening curtain, hanging wish star)
   public playChime() {
     if (this.isMuted && !this.ctx) return;

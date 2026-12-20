@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, ThreeEvent } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { rigDeer } from './fawnRig';
+import { FawnLife, FawnPair } from './fawnLife';
+import type { SceneEvents, SkyCue } from './NightSky';
+import { soundEngine } from '../utils/soundEngine';
 import * as THREE from 'three';
 
 const {sin,cos,PI}=Math;
-const tau=PI*2;
-const smooth=(t:number)=>THREE.MathUtils.smoothstep(t,0,1);
+const {lerp,clamp,smoothstep,damp}=THREE.MathUtils;
 const noPick=()=>null;
 
 // Both deer share one request. Their download must not keep the full-screen loader open.
@@ -22,142 +24,66 @@ class DeerBoundary extends React.Component<{children: React.ReactNode}, {failed:
   }
 }
 
-function collar(left:boolean){
-  const base=new THREE.Group();
-  base.position.set(.067,.173,0);
-  base.rotation.z=-.32;
-  const yarn=new THREE.MeshStandardMaterial({color:left?'#d7132f':'#00937a',roughness:.82});
-  const edge=new THREE.MeshStandardMaterial({color:'#f9cc77',roughness:.42,metalness:.16});
-  const brass=new THREE.MeshStandardMaterial({color:'#ffca46',roughness:.24,metalness:.62,emissive:'#c46a10',emissiveIntensity:.38});
-  const dark=new THREE.MeshBasicMaterial({color:'#412213'});
-  function ring(parent:THREE.Group,r:number,thickness:number,y:number,mat:THREE.Material){
-    const obj=new THREE.Mesh(new THREE.TorusGeometry(r,thickness,8,28),mat);
-    obj.rotation.x=PI/2;
-    obj.position.y=y;
-    parent.add(obj);
-  }
-  ring(base,.144,.049,.022,yarn);
-  ring(base,.153,.046,-.022,yarn);
-  ring(base,.182,.008,.046,edge);
-  ring(base,.188,.007,-.044,edge);
-  const ends=new THREE.Group();
-  ends.position.set(-.121,-.012,0);
-  base.add(ends);
-  // Two folded wool panels with a woven border and tapered tassels.
-  function knit(panel:number){
-    const sign=panel===0?1:-1;
-    const side=left?sign:-sign;
-    const len=panel===0?.329:.255;
-    const wool=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,side:THREE.DoubleSide});
-    const vertices:number[]=[],colors:number[]=[],indices:number[]=[];
-    for(let i=0;i<=32;i++) {
-      const t=i/32;
-      for(let j=0;j<=12;j++) {
-        const across=(j-6)/6;
-        const fringe=i===32&&j%2===0?.023:0;
-        const x=-len*t+.023*across*t;
-        const y=-.16*t-.017*sin(PI*t*1.8)-.13*t*t+.062*across-fringe;
-        const z=side*(.135+.122*sin(t*1.8)-.036*across+.01*cos(across*PI));
-        vertices.push(x,y,z);
-        const c=(i===25||i===28||i===29?edge.color:yarn.color).clone().multiplyScalar(.91+.08*cos(j*PI));
-        colors.push(c.r,c.g,c.b);
-        const n=i*13+j;
-        if(i&&j)indices.push(n-14,n-1,n,n-14,n,n-13);
+
+// Observe the same pointer as OrbitControls. Never capture it or block a drag/pinch.
+function useFawnTouch(pair:FawnPair,enabled:boolean,reduced:boolean) {
+  const press=useRef<{id:number;x:number;y:number;start:number;deer:FawnLife}|null>(null);
+  useEffect(()=>{
+    const reset=()=>{
+      if(press.current)press.current.deer.petting=false;
+      press.current=null;
+    };
+    if(!enabled){reset();return;}
+    const moved=(event:PointerEvent)=>{
+      const p=press.current;
+      return p && (event.pointerId!==p.id || Math.hypot(event.clientX-p.x,event.clientY-p.y)>8);
+    };
+    const move=(event:PointerEvent)=>{if(moved(event))reset();};
+    const release=(event:PointerEvent)=>{
+      const p=press.current;
+      if(p && !moved(event) && !p.deer.petting && performance.now()-p.start<490){
+        if(pair.tap(p.deer,performance.now(),p.x,p.y,reduced))soundEngine.playFawnBell();
       }
+      reset();
+    };
+    window.addEventListener('pointerdown',reset,true);
+    window.addEventListener('pointermove',move,true);
+    window.addEventListener('pointerup',release,true);
+    window.addEventListener('pointercancel',reset,true);
+    window.addEventListener('blur',reset);
+    return ()=>{
+      reset();
+      window.removeEventListener('pointerdown',reset,true);
+      window.removeEventListener('pointermove',move,true);
+      window.removeEventListener('pointerup',release,true);
+      window.removeEventListener('pointercancel',reset,true);
+      window.removeEventListener('blur',reset);
+    };
+  },[enabled,pair,reduced]);
+  useFrame(()=>{
+    const p=press.current;
+    if(p && !p.deer.petting && !pair.meeting && performance.now()-p.start>=490){
+      p.deer.petting=true;
+      p.deer.notice();
     }
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-    geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    ends.add(new THREE.Mesh(geo,wool));
-  }
-  knit(0);knit(1);
-  const bell=new THREE.Group();
-  bell.position.set(.177,-.045,0);
-  base.add(bell);
-  const drop=new THREE.Mesh(new THREE.SphereGeometry(.057,18,12),brass);
-  drop.position.y=-.066;
-  bell.add(drop);
-  ring(bell,.056,.006,-.068,brass);
-  ring(bell,.052,.004,-.089,dark);
-  return {base,ends,bell};
-}
-
-function rigDeer(template:THREE.Group,left:boolean){
-  const animal=clone(template);
-  const bone=(name:string)=>animal.getObjectByName(name)!;
-  const neck=bone('neck'),head=bone('head'),tail=bone('tail');
-  const scarf=collar(left);
-  neck.add(scarf.base);
-  const skin=bone('sika') as THREE.SkinnedMesh;
-  skin.frustumCulled=false;
-  const fur=(skin.material as THREE.MeshStandardMaterial).clone();
-  fur.envMapIntensity=1.16;
-  fur.color.setRGB(left?1.29:1.08,left?1.18:.99,left?1.12:.98);
-  skin.material=fur;
-  const eyes=[bone('eyeL'),bone('eyeR')];
-  const ears=[bone('earL'),bone('earR')];
-  const legs=['hindR','frontR','hindL','frontL'].map((name,i)=>{
-    const top=bone(name),bend=bone(name+'Bend'),foot=bone(name+'Foot');
-    const a=bend.position, b=foot.position;
-    return {top,bend,foot,offset:i*.25,sign:name.startsWith('front')?1:-1,
-      restX:a.x+b.x,restY:a.y+b.y,upper:Math.hypot(a.x,a.y),lower:Math.hypot(b.x,b.y),
-      angleA:Math.atan2(a.x,-a.y),angleB:Math.atan2(b.x,-b.y)};
   });
-  animal.traverse(obj=>{obj.raycast=noPick;});
-  function pose(t:number,phase:number,stride:number,motion:number,look:number,turn:number,attention:number) {
-    const breath=.003*sin(t*2.8);
-    const bob=.011*motion*sin(tau*2*phase)+breath;
-    animal.position.y=bob;
-    const sway=sin(phase*tau*2-.62);
-    neck.rotation.set(.026*sin(phase*tau)*motion,turn*.31,-.070+.108*look+.033*motion*sway,'YXZ');
-    const tilt=(left?1:-1)*attention*(.22+.062*sin(t*2.8));
-    head.rotation.set(tilt+.037*sin(t*1.7),turn*.69,.018+.119*look+.05*attention+.024*sin(2*t)-.032*motion*sway,'YZX');
-    const blink=(t+4.9)%(left?3.74:4.25);
-    const open=1-.966*Math.pow(Math.max(0,sin(PI*Math.min(1,blink/.205))),2);
-    for(const eye of eyes)eye.scale.y=open;
-    tail.rotation.x=.15*sin(t*3.1)+.44*Math.pow(Math.max(0,sin(t*2.3)),9);
-    tail.rotation.z=-.2*motion-.25*attention;
-    scarf.ends.rotation.z=-.075+motion*.09*sin(phase*tau*2-.6)+.08*sin(t*3.2);
-    scarf.bell.rotation.z=.32+.57*sin(t*8)*attention*(1-attention)+.21*motion*sin(phase*tau*2-.8)-.14*look+.055*sin(t*4);
-    scarf.bell.rotation.x=.2*sin(tau*phase)*motion;
-    ears.forEach((ear,i)=>{
-      const sign=i===0?1:-1;
-      ear.rotation.x=sign*(.012-.162*attention+.062*sin(t*1.55+i));
-      ear.rotation.y=sign*(.063-.1*attention+.36*Math.pow(Math.max(0,cos(t*2.92+i*.63)),18));
-    });
-    for (const leg of legs){
-      const {top,bend,foot,offset,sign,upper,lower}=leg;
-      const f=(phase+offset)%1;
-      const u=Math.max(0,(f-.63)/.37);
-      const lift=sin(u*PI)**2;
-      const step=stride*(1-attention)*(f<.63?.315-f:smooth(u)*.63-.315);
-      const dx=leg.restX+step+.048*sign*(offset<.5?1:-1)*(1-motion);
-      const dy=leg.restY+.093*lift*motion-bob;
-      const len=THREE.MathUtils.clamp(Math.hypot(dx,dy),Math.abs(upper-lower)+.001,upper+lower-.0001);
-      const angle=Math.atan2(dx,-dy);
-      const thigh=angle+sign*Math.acos(THREE.MathUtils.clamp((len*len+upper*upper-lower*lower)/(2*len*upper),-1,1));
-      const shin=angle-sign*Math.acos(THREE.MathUtils.clamp((len*len+lower*lower-upper*upper)/(2*len*lower),-1,1));
-      top.rotation.z=thigh-leg.angleA;
-      bend.rotation.z=shin-leg.angleB-top.rotation.z;
-      foot.rotation.z=leg.angleB-shin-.48*lift*motion;
-    }
-  }
-  return {animal,pose,dispose(){
-    const mats=new Set<THREE.Material>();
-    scarf.base.traverse(obj=>{if(obj instanceof THREE.Mesh){obj.geometry.dispose();mats.add(obj.material);}});
-    mats.forEach(m=>m.dispose());
-    skin.skeleton.dispose();fur.dispose();
-  }};
+  return (e:ThreeEvent<PointerEvent>,deer:FawnLife)=>{
+    if(!enabled || pair.meeting || !e.isPrimary || e.button!==0)return;
+    e.stopPropagation();
+    press.current={id:e.pointerId,x:e.clientX,y:e.clientY,start:performance.now(),deer};
+  };
 }
 
-function Fawn({side,active,scene}:{side:-1|1;active:boolean;scene:THREE.Group}) {
+function Fawn({side,active,scene,life,touch}:{
+  side:-1|1;active:boolean;scene:THREE.Group;life:FawnLife;touch:ReturnType<typeof useFawnTouch>;
+}) {
   const rig=useMemo(()=>rigDeer(scene,side===-1),[scene,side]);
   const anchor=useRef<THREE.Group>(null);
   const body=useRef<THREE.Group>(null);
-  const progress=useRef(side===-1?.45:1.89);
-  const attention=useRef(0),remaining=useRef(0),amount=useRef(0);
+  const amount=useRef(0);
+  const steps=useRef({x:0,z:0,yaw:0,phase:0,motion:0,ready:false});
+  const veil=useRef<THREE.Sprite>(null);
+  const contact=useRef<THREE.Sprite>(null);
   const ground=useMemo(()=>{
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=128;
@@ -198,72 +124,93 @@ function Fawn({side,active,scene}:{side:-1|1;active:boolean;scene:THREE.Group}) 
     const horizontal=Math.hypot(camera.position.x,camera.position.z);
     const d=Math.hypot(horizontal,camera.position.y-targetY);
     // Leave the foreground free for photos and wishes when zooming into the tree.
-    const roomForDeer=THREE.MathUtils.smoothstep(d,24,28);
-    if(!active || roomForDeer===0)remaining.current=0;
-    amount.current=THREE.MathUtils.damp(amount.current,active?1:0,active?5:9,dt);
+    const roomForDeer=smoothstep(d,24,28);
+    if(!active || roomForDeer===0)steps.current.ready=false;
+    amount.current=damp(amount.current,active?1:0,active?5:9,dt);
     const visibility=amount.current*roomForDeer;
     anchor.current.visible=visibility>.025;
     if(!anchor.current.visible)return;
     const focal=h*camera.projectionMatrix.elements[5]/2;
     const room=w*.5*d/focal;
-    const narrow=1-THREE.MathUtils.smoothstep(room,6.4,10.6);
+    const narrow=1-smoothstep(room,6.4,10.6);
     anchor.current.rotation.y=Math.atan2(camera.position.x,camera.position.z);
-    const z=THREE.MathUtils.lerp(.45,h<610?4.88:5.58,narrow);
+    const z=lerp(.45,h<610?4.88:5.58,narrow);
     const pixels=focal/Math.max(5,d-z);
-    const scale=THREE.MathUtils.clamp(Math.min((w/h>1.08?.254:.149)*h,w*.219)/(2.0*pixels),.65,3.4);
+    const scale=clamp(Math.min((w/h>1.08?.254:.149)*h,w*.219)/(2.0*pixels),.65,3.4);
     const edge=w*.5/pixels;
     const safeEdge=compact?edge:Math.min(edge,(w*.5-174)/pixels+.32*scale);
     const outer=Math.min(12.7,safeEdge-scale*(1.12-.035*narrow));
     const inner=Math.min(outer-scale*.72, Math.max(5.3+scale*.99, Math.min(8.35,edge*.4)));
-    const walk=side===-1?4.1:4.55;
-    const rest=side===-1?1.6:2.04;
-    const half=walk+rest+1.42;
-    remaining.current=Math.max(0,remaining.current-delta);
-    attention.current=THREE.MathUtils.damp(attention.current,remaining.current>0?1:0,remaining.current>0?7:3.6,delta);
-    const interest=attention.current;
-    progress.current+=delta*(1-interest);
-    const clockSide=progress.current%(half*2);
-    const inward=clockSide<half;
-    const local=clockSide%half;
-    const q=Math.min(1,local/walk);
-    const u=smooth(q);
-    const turn=smooth((local-walk-rest)/1.42);
-    const direction=(inward?-side:side);
 
-    const along=inward?1-u:u;
-    const x=THREE.MathUtils.lerp(inner,outer,along);
-    const width=outer-inner;
-    const steps=Math.max(2,Math.round(width/(.54*scale)));
-    const speed=Math.min(1,q*(1-q)*6);
-    const pivot=sin(turn*PI);
-    const stepPhase=steps*u+2*turn;
-    const gaze=.75*sin(smooth((local-walk+.37)/(rest+.55))*PI);
-    const toViewer=-PI/2+Math.atan2(-side*x,horizontal-z);
-    const yaw=toViewer+direction*1.126*cos(turn*PI);
-    const natural=(toViewer-yaw)*(.39+.123*gaze)+.096*sin(clock.elapsedTime*1.17);
-    const yawOffset=THREE.MathUtils.lerp(natural,THREE.MathUtils.clamp(toViewer-yaw,-1.56,1.56),interest);
-    // Use the space above the phone toolbar to keep the faces clear of sparkling branches.
+    // The pair meet on a short arc in front of the branches, then walk back to their own clearings.
+    const {along,meet,expression,attention}=life;
+    const entry=Math.max(0,along-1);
+    const distance=lerp(inner,outer,Math.min(along,1))+entry*scale*1.85+life.retreat*.19*scale;
+    const arc=smoothstep(meet,0,.66);
+    const {lean}=expression;
+    const pathDepth=lerp(z+.19*sin(along*PI),6.85,arc);
+    const ratio=(d-pathDepth)/(d-z);
+    const sizeOnGround=scale*ratio*(1-.065*arc);
+    // Split the paths in depth before closing the gap, so the noses pass
+    // on opposite sides and the two cheek profiles remain visible.
+    const depth=pathDepth-side*sizeOnGround*.089*lean;
+    const x=lerp(distance*ratio,1.075*sizeOnGround,meet)-.16*sizeOnGround*lean*lean;
     const clearance=h*.5-101-6.4*pixels;
-    const drop=compact && w<h ? THREE.MathUtils.clamp(clearance/pixels,0,.64) : 0;
+    const drop=compact && w<h ? clamp(clearance/pixels,0,.64) : 0;
     const lift=compact ? Math.max(0,28-d)*.33 : 0;
-    body.current.position.set(side*x,.06-drop+lift,z+.19*sin(along*PI));
+    const base=.06-drop+lift;
+    const sinPitch=(camera.position.y-targetY)/d;
+    const cosPitch=horizontal/d;
+    // Hold a common screen-space baseline above the controls even when the camera is tilted.
+    const bottom=compact?(h<=500?74:96):97;
+    const row=Math.min((h*.5-bottom)/focal,(targetY+5-base)/(d-z) + (compact?.085:0));
+    const floor=targetY+5-(row*(d-depth*cosPitch)-depth*sinPitch)/Math.max(.35,cosPitch-row*sinPitch);
+    const y=lerp(base,floor,arc);
+    const viewer=-PI/2+Math.atan2(-side*x,horizontal-depth);
+    const home=viewer-side*1.126*life.facing;
+    const yaw=lerp(home,side===-1?0:-PI,life.inward)-.14*lean;
+    const gaze=clamp(viewer-yaw,-1.56,1.56);
+    const curious=.39-.27*life.focus-.18*expression.sniff;
+    const skyTurn=life.follow*.63;
+    const natural=clamp(gaze*curious+.083*sin(clock.elapsedTime*1.17)+skyTurn,-1.19,1.19);
+    const turn=lerp(lerp(natural,gaze,attention),0,life.inward);
+    body.current.position.set(side*x,y,depth);
     body.current.rotation.y=yaw;
-    // On narrow screens the head crosses the lights at the bottom of the tree.
-    // Place a diffuse shade behind the ears so the antlers keep a readable outline.
+    body.current.scale.setScalar(sizeOnGround*visibility);
+
+    // Match the hooves to distance covered, including a few short steps on each turn.
+    const step=steps.current;
+    const speed=step.ready ? Math.min(1.6,Math.hypot(step.x-x,step.z-depth)/(Math.max(.001,delta)*sizeOnGround)) : 0;
+    const pivot=step.ready ? Math.min(3,Math.abs(step.yaw-yaw)/Math.max(.001,delta)) : 0;
+    step.x=x;step.z=depth;step.yaw=yaw;step.ready=true;
+    step.phase+=delta*(speed/.59+.52*pivot);
+    step.motion=damp(step.motion,Math.min(1,speed*1.65+.44*pivot),13,delta);
+    const stride=step.motion*lerp(.14,.59,smoothstep(speed,0,.42));
     if(shade.current){
-      const back=toViewer-yaw;
-      shade.current.visible=narrow>.01;
-      shade.current.material.opacity=narrow;
+      const back=viewer-yaw;
+      shade.current.visible=narrow>.01 || arc>.01;
+      shade.current.material.opacity=Math.max(narrow,arc);
       shade.current.position.set(.52-.64*cos(back),1.52,.64*sin(back));
     }
-    body.current.scale.setScalar(scale*visibility);
-    rig.pose(clock.elapsedTime+side,stepPhase,width/(steps*scale)*speed+.15*pivot,
-      Math.max(speed,pivot)*(1-interest),THREE.MathUtils.lerp(gaze,1.13,interest),yawOffset,interest);
+    // At the meeting point the tree lights sit directly behind the deer.
+    // A feathered shadow behind each silhouette and a low pool under the feet
+    // keep their faces and hooves distinct without dimming the whole tree.
+    if(veil.current && contact.current){
+      const dark=smoothstep(meet,.13,.84);
+      veil.current.visible=contact.current.visible=dark>.01;
+      if(veil.current.visible){
+        veil.current.material.opacity=dark;
+        contact.current.material.opacity=dark*.95;
+        const a=viewer-yaw;
+        veil.current.position.set(-.43*cos(a),.88,.43*sin(a));
+        contact.current.position.set(-.26*cos(a),.02,.26*sin(a));
+      }
+    }
+    rig.pose(clock.elapsedTime+side,step.phase,stride,step.motion,
+      lerp(.47*life.focus,1.13,attention),turn,attention,expression);
   });
   const greet=(e:ThreeEvent<MouseEvent>)=>{
-    if(!active||!anchor.current?.visible||e.delta>7)return;
-    e.stopPropagation();
-    remaining.current=3.6;
+    if(active && anchor.current?.visible && e.delta<=7)e.stopPropagation();
   };
   return <group ref={anchor}>
     <group ref={body}>
@@ -271,7 +218,14 @@ function Fawn({side,active,scene}:{side:-1|1;active:boolean;scene:THREE.Group}) 
       <sprite ref={shade} scale={[1.51,1.39,1]} raycast={noPick}>
         <spriteMaterial map={contrast} transparent depthWrite={false} toneMapped={false}/>
       </sprite>
-      <mesh position={[.05,.97,0]} visible={false} onClick={greet}>
+      <sprite ref={veil} scale={[4.08,3.24,1]} raycast={noPick} renderOrder={1}>
+        <spriteMaterial map={contrast} transparent depthWrite={false} toneMapped={false}/>
+      </sprite>
+      <sprite ref={contact} scale={[2.67,.49,1]} raycast={noPick} renderOrder={1}>
+        <spriteMaterial map={ground} transparent depthWrite={false} toneMapped={false}/>
+      </sprite>
+      <mesh position={[.05,.97,0]} visible={false} onClick={greet}
+        onPointerDown={e=>{if(active && anchor.current?.visible)touch(e,life);}}>
         <boxGeometry args={[1.98,2.06,1.04]}/>
         <meshBasicMaterial/>
       </mesh>
@@ -283,7 +237,8 @@ function Fawn({side,active,scene}:{side:-1|1;active:boolean;scene:THREE.Group}) 
   </group>;
 }
 
-export function Reindeer({active}:{active:boolean}) {
+export function Reindeer({active,events,cue}:{active:boolean;events:SceneEvents;cue:SkyCue}) {
+  const pair=useMemo(()=>new FawnPair(),[]);
   const [scene,setScene]=useState<THREE.Group | null>(null);
   useEffect(()=>{
     let mounted=true;
@@ -293,11 +248,18 @@ export function Reindeer({active}:{active:boolean}) {
     );
     return ()=>{ mounted=false; };
   },[]);
+  const touch=useFawnTouch(pair,active&&!events.quiet&&!events.gift,events.reduced);
+  useFrame(({camera,size},dt)=>{
+    if(!scene)return;
+    const targetY=size.width<960||size.height<=500?1.4:4;
+    const d=Math.hypot(camera.position.x,camera.position.z,camera.position.y-targetY);
+    pair.update(Math.min(.08,dt),active && d>24,events,cue);
+  });
   if(!scene) return null;
   return (
     <DeerBoundary>
-      <Fawn side={-1} active={active} scene={scene}/>
-      <Fawn side={1} active={active} scene={scene}/>
+      <Fawn side={-1} life={pair.red} touch={touch} active={active} scene={scene}/>
+      <Fawn side={1} life={pair.green} touch={touch} active={active} scene={scene}/>
     </DeerBoundary>
   );
 }

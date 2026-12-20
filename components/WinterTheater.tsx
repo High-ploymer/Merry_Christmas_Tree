@@ -94,38 +94,8 @@ export const WinterTheater: React.FC<WinterTheaterProps> = ({ mode, musicPulse =
   const auroraMatRef = useRef<THREE.ShaderMaterial>(null);
   const ribbonMatRef = useRef<THREE.ShaderMaterial>(null);
   const ribbonGroupRef = useRef<THREE.Group>(null);
-  const starsRef = useRef<THREE.Points>(null);
   const baseGroupRef = useRef<THREE.Group>(null);
   const ribbonOpacityRef = useRef(0.9);
-
-  // 1. Distant twinkling starfield
-  const { starPositions, starColors } = useMemo(() => {
-    const count = 900;
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-
-    const warmWhite = new THREE.Color('#FFF8E7');
-    const softGold = new THREE.Color('#F5D77F');
-    const iceBlue = new THREE.Color('#CFE8FF');
-
-    for (let i = 0; i < count; i++) {
-      const r = 55 + Math.random() * 35;
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.random() * Math.PI * 0.58; // Upper hemisphere sky
-
-      positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = r * Math.cos(phi) - 4;
-      positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-
-      const pick = Math.random();
-      const c = pick < 0.55 ? warmWhite : pick < 0.82 ? softGold : iceBlue;
-      colors[i * 3] = c.r;
-      colors[i * 3 + 1] = c.g;
-      colors[i * 3 + 2] = c.b;
-    }
-
-    return { starPositions: positions, starColors: colors };
-  }, []);
 
   // 2. Spiral Golden Ribbon Curve around tree
   const { ribbonGeometry, fairyBulbs } = useMemo(() => {
@@ -222,10 +192,6 @@ export const WinterTheater: React.FC<WinterTheaterProps> = ({ mode, musicPulse =
       auroraMatRef.current.uniforms.uTime.value = t;
     }
 
-    if (starsRef.current) {
-      starsRef.current.rotation.y = t * 0.008;
-    }
-
     // Smoothly fade/scale ribbon & under-tree base between FORMED and CHAOS
     const targetOpacity = isFormed ? 0.88 + musicPulse * 0.12 : 0.0;
     ribbonOpacityRef.current = THREE.MathUtils.lerp(ribbonOpacityRef.current, targetOpacity, delta * 2.5);
@@ -252,33 +218,6 @@ export const WinterTheater: React.FC<WinterTheaterProps> = ({ mode, musicPulse =
 
   return (
     <>
-      {/* Distant Twinkling Starfield */}
-      <points ref={starsRef}>
-        <bufferGeometry>
-          <bufferAttribute
-            attach="attributes-position"
-            count={starPositions.length / 3}
-            array={starPositions}
-            itemSize={3}
-          />
-          <bufferAttribute
-            attach="attributes-color"
-            count={starColors.length / 3}
-            array={starColors}
-            itemSize={3}
-          />
-        </bufferGeometry>
-        <pointsMaterial
-          size={0.35}
-          vertexColors
-          transparent
-          opacity={0.85}
-          sizeAttenuation
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-        />
-      </points>
-
       {/* Northern Lights / Aurora Curtain in Sky */}
       <mesh position={[0, 18, -32]} rotation={[0.12, 0, 0]}>
         <planeGeometry args={[95, 28, 32, 16]} />

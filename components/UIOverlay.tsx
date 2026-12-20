@@ -143,6 +143,14 @@ export const UIOverlay: React.FC<UIOverlayProps> = ({
                 </section>
 
                 <section>
+                  <h3 className="text-[#FFF8DC] font-bold mb-1.5">🦌 和小鹿打招呼</h3>
+                  <ul className="space-y-1 pl-1 text-white/85">
+                    <li>▪ 轻点小鹿，它会歪头看你。双击让它跳一跳，长按可以摸摸它。</li>
+                    <li>▪ 快速点一下红围巾，再点一下绿围巾，它们会走到树前，闭上眼睛蹭蹭脸。</li>
+                  </ul>
+                </section>
+
+                <section>
                   <h3 className="text-[#FFF8DC] font-bold mb-1.5 flex items-center gap-1.5">
                     <span>🌌</span> 星云画廊 & 许愿星 & 惊喜信盒
                   </h3>
