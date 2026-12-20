@@ -3,6 +3,10 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TreeMode } from '../types';
 
+// The foliage reaches y=12. Keep the lower notch just above the tip.
+const TOP_HEIGHT = 12.48;
+const formedPos = new THREE.Vector3(0, TOP_HEIGHT, 0);
+
 interface TreeStarProps {
   mode: TreeMode;
 }
@@ -14,12 +18,12 @@ export const TreeStar: React.FC<TreeStarProps> = ({ mode }) => {
   // Create a 5-pointed star shape
   const starShape = React.useMemo(() => {
     const shape = new THREE.Shape();
-    const outerRadius = 0.8; // Larger star
+    const outerRadius = 0.8;
     const innerRadius = 0.32;
     const points = 5;
 
     for (let i = 0; i < points * 2; i++) {
-      const angle = (i * Math.PI) / points - Math.PI / 2;
+      const angle = (i * Math.PI) / points + Math.PI / 2;
       const radius = i % 2 === 0 ? outerRadius : innerRadius;
       const x = Math.cos(angle) * radius;
       const y = Math.sin(angle) * radius;
@@ -43,13 +47,11 @@ export const TreeStar: React.FC<TreeStarProps> = ({ mode }) => {
     bevelSegments: 3,
   };
 
-  // Target positions
-  const formedPos = new THREE.Vector3(0, 13, 0); // Higher above tree (height ~11)
-  const chaosPos = new THREE.Vector3(
+  const chaosPos = React.useMemo(() => new THREE.Vector3(
     Math.random() * 20 - 10,
     15 + Math.random() * 10,
     Math.random() * 20 - 10
-  );
+  ), []);
 
   useFrame((state, delta) => {
     if (!starRef.current) return;
@@ -59,13 +61,14 @@ export const TreeStar: React.FC<TreeStarProps> = ({ mode }) => {
 
     // Position animation
     const targetPos = isFormed ? formedPos : chaosPos;
-    starRef.current.position.lerp(targetPos, delta * 1.5);
+    starRef.current.position.lerp(targetPos, Math.min(1, delta * (isFormed ? 3.5 : 1.5)));
 
     // Rotation animation
     if (isFormed) {
-      // Gentle rotation and floating when formed
-      starRef.current.rotation.z = time * 0.5;
-      starRef.current.position.y = 13 + Math.sin(time * 2) * 0.1;
+      // The tree parent only translates. Copy the camera orientation every frame
+      // to keep the top point upright from every orbit angle, even after chaos.
+      starRef.current.quaternion.copy(state.camera.quaternion);
+      starRef.current.position.y = TOP_HEIGHT + Math.sin(time * 2) * 0.035;
     } else {
       // Spinning in chaos mode
       starRef.current.rotation.x += delta * 2;
@@ -80,7 +83,7 @@ export const TreeStar: React.FC<TreeStarProps> = ({ mode }) => {
   });
 
   return (
-    <group ref={starRef} position={[0, 13, 0]}>
+    <group ref={starRef} position={[0, TOP_HEIGHT, 0]}>
       {/* Star Mesh */}
       <mesh rotation={[0, 0, 0]}>
         <extrudeGeometry args={[starShape, extrudeSettings]} />

@@ -139,7 +139,7 @@ const SingleWishStar: React.FC<{
     }
 
     const targetScale = hovered ? 1.32 : 1.0 + Math.sin(t * 3 + index) * 0.06;
-    const s = THREE.MathUtils.lerp(groupRef.current.scale.x, targetScale, delta * 8);
+    const s = THREE.MathUtils.lerp(groupRef.current.scale.x, targetScale, Math.min(1, delta * 8));
     groupRef.current.scale.setScalar(s);
   });
 
