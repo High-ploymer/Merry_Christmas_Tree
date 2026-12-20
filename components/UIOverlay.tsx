@@ -148,7 +148,7 @@ export const UIOverlay: React.FC<UIOverlayProps> = ({
                   </h3>
                   <ul className="space-y-1 pl-1 text-white/85">
                     <li>▪ 点击底部 <strong className="text-[#FFD700]">「星云」</strong>，圣诞树将化作漫天金尘散开，拍立得环绕悬浮。</li>
-                    <li>▪ 点击 <strong className="text-[#FFD700]">「许愿」</strong> 可单纯写下心愿，也可选传一张照片与配文化作星辰吊坠挂上树梢（点击树上星星可回看）。</li>
+                    <li>▪ 点击 <strong className="text-[#FFD700]">「许愿」</strong> 挂上带爱心的星星，也可附上照片。选「查看我的愿望」左右滑动，找到自己挂过的星星。</li>
                     <li>▪ 点击右下角 <strong className="text-[#FFD700]">「礼盒」</strong> 飞出 6 封火漆信封，旁侧可点亮香槟金烟花秀。</li>
                   </ul>
                 </section>
@@ -207,14 +207,14 @@ export const UIOverlay: React.FC<UIOverlayProps> = ({
 
           {/* 2. Hang a Wishing Star */}
           <button
-            onClick={onOpenWishModal}
+            onClick={()=>{setIsInstructionsOpen(false); onOpenWishModal();}}
             className="px-3.5 py-2 rounded-full hover:bg-[#D4AF37]/25 border border-transparent hover:border-[#D4AF37]/50 text-[#F5E6BF] text-xs md:text-sm flex items-center gap-1.5 transition-all hover:scale-105"
-            title="写下心愿并挂上圣诞树梢"
+            title="挂许愿星或查看我的愿望" aria-label="许愿"
           >
             <ControlIcon name="wish" />
             <span className="compact-label">许愿</span>
             <span>🌟</span>
-            <span className="whitespace-nowrap">挂许愿星</span>
+            <span className="whitespace-nowrap">许愿星</span>
             {wishCount > 0 && (
               <span className="wish-count px-1.5 py-0.5 rounded-full bg-[#D4AF37]/30 text-[#FFD700] text-[10px] leading-none">
                 {wishCount}

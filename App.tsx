@@ -10,6 +10,7 @@ import { LettersOverlay } from './components/LettersOverlay';
 import { GiftBox } from './components/GiftBox';
 import { PolaroidModal } from './components/PolaroidModal';
 import { IntroCurtain } from './components/IntroCurtain';
+import { WishNavigator } from './components/WishNavigator';
 import { WishModal } from './components/WishModal';
 import { soundEngine } from './utils/soundEngine';
 import {
@@ -103,6 +104,20 @@ export default function App() {
   // Wish Modal state
   const [isWishModalOpen, setIsWishModalOpen] = useState(false);
   const [viewingWish, setViewingWish] = useState<WishItem | null>(null);
+
+  const [wishMenu, setWishMenu] = useState(false);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [flightId, setFlightId] = useState<string | null>(null);
+  const myWishes = React.useMemo(() => wishes.filter(w => !w.id.startsWith('seed-')).reverse(), [wishes]);
+  const selectedWish = myWishes.find(w=>w.id===focusId);
+  const featuredWish = selectedWish || myWishes.find(w=>w.id===flightId);
+  const closeFinder = () => { setFocusId(null); setWishMenu(false); };
+  const createWish = () => { closeFinder(); setViewingWish(null); setIsWishModalOpen(true); };
+  useEffect(() => {
+    if (!flightId) return;
+    const timer = window.setTimeout(()=>setFlightId(null), 3600);
+    return () => window.clearTimeout(timer);
+  }, [flightId]);
 
   // Audio & Atmosphere state
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
@@ -217,6 +232,7 @@ export default function App() {
       return updated;
     });
     setMode(TreeMode.FORMED);
+    setFlightId(newWish.id);
     showToast(saved ? '🌟 已寄到站主的许愿信箱' : '未确认送达，已尝试保存在本机。请联网刷新后查看');
   };
 
@@ -232,6 +248,7 @@ export default function App() {
       saveLocalWishes(updated.filter(w=>w.canDelete===undefined));
       return updated;
     });
+    if (id===focusId) setFocusId(myWishes.find(w=>w.id!==id)?.id || null);
     showToast('已摘下该许愿星');
   };
 
@@ -251,10 +268,10 @@ export default function App() {
   const isAnyModalOpen =
     !hasStarted ||
     selectedPhotoIndex !== null ||
-    isWishModalOpen;
+    isWishModalOpen || wishMenu || !!featuredWish;
 
   return (
-    <div className="tree-stage w-full h-full relative bg-gradient-to-b from-[#010503] via-[#02170d] to-[#08291b] overflow-hidden">
+    <div className={(featuredWish ? 'wish-stage-active ' : '') + "tree-stage w-full h-full relative bg-gradient-to-b from-[#010503] via-[#02170d] to-[#08291b] overflow-hidden"}>
       <ErrorBoundary>
         <Canvas
           dpr={[1, 2]}
@@ -264,11 +281,13 @@ export default function App() {
         >
           <Suspense fallback={null}>
             <Experience
-              mode={mode}
+              mode={featuredWish ? TreeMode.FORMED : mode}
+              featured={featuredWish}
+              flying={!!flightId}
               handPosition={handPosition}
               photos={photos}
               wishes={wishes}
-              twoHandsDetected={twoHandsDetected}
+              twoHandsDetected={!featuredWish && twoHandsDetected}
               onClosestPhotoChange={setClosestPhotoIndex}
               onPhotoClick={(idx) => {
                 soundEngine.playPaperFlip();
@@ -309,12 +328,9 @@ export default function App() {
             onToggleMusic={handleToggleMusic}
             isGestureEnabled={isGestureEnabled}
             onToggleGesture={() => setIsGestureEnabled((v) => !v)}
-            onOpenWishModal={() => {
-              setViewingWish(null);
-              setIsWishModalOpen(true);
-            }}
+            onOpenWishModal={() => setWishMenu(true)}
             onTriggerHeartMeteor={handleTriggerHeartMeteor}
-            wishCount={wishes.length}
+            wishCount={myWishes.length}
           >
             <FireworksButton
               mode={mode}
@@ -336,7 +352,7 @@ export default function App() {
             onHandPosition={(x, y, detected) => setHandPosition({ x, y, detected })}
             onTwoHandsDetected={setTwoHandsDetected}
             onHeartGesture={handleTriggerHeartMeteor}
-            lockMode={lockMode}
+            lockMode={lockMode || !!featuredWish || wishMenu || isWishModalOpen}
           />
 
           <LettersOverlay
@@ -356,7 +372,7 @@ export default function App() {
       )}
 
       {/* Two-Hand Gesture Auto-Preview Polaroid */}
-      {closestPhotoIndex !== null &&
+      {!isAnyModalOpen && closestPhotoIndex !== null &&
         selectedPhotoIndex === null &&
         photos[closestPhotoIndex] && (
           <PolaroidModal
@@ -380,6 +396,13 @@ export default function App() {
         />
       )}
 
+      {flightId && <div className="wish-flight-shield" aria-hidden="true" />}
+      {(wishMenu || selectedWish) && !isWishModalOpen && (
+        <WishNavigator wishes={myWishes} selected={selectedWish}
+          onChoose={id=>{setWishMenu(false); setFocusId(id); soundEngine.playChime();}}
+          onRead={()=>{if (selectedWish) {setViewingWish(selectedWish);setIsWishModalOpen(true);}}}
+          onCreate={createWish} onClose={closeFinder}/>
+      )}
       {/* Wishing Star Modal (Create & View) */}
       <WishModal
         isOpen={isWishModalOpen}
@@ -387,7 +410,7 @@ export default function App() {
         existingCount={wishes.length}
         onAddWish={handleAddWish}
         onDeleteWish={viewingWish?.canDelete === false ? undefined : handleDeleteWish}
-        onSwitchToCreate={() => setViewingWish(null)}
+        onSwitchToCreate={createWish}
         onClose={() => setIsWishModalOpen(false)}
       />
     </div>

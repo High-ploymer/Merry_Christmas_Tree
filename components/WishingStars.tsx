@@ -4,7 +4,13 @@ import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { TreeMode, WishItem } from '../types';
 
+import { WishJewel, WishShade, useJewels } from './WishJewel';
+import { WishSignatures } from './WishSignatures';
+import { WishFlight } from './WishFlight';
+
 interface WishingStarsProps {
+  featured?: WishItem;
+  flying: boolean;
   mode: TreeMode;
   wishes: WishItem[];
   onSelectWish?: (wish: WishItem) => void;
@@ -44,8 +50,14 @@ const SingleWishStar: React.FC<{
   index: number;
   mode: TreeMode;
   starGeometry: THREE.ExtrudeGeometry;
+  assets: ReturnType<typeof useJewels>;
+  featured?: WishItem;
+  flying: boolean;
   onSelect?: (wish: WishItem) => void;
-}> = ({ wish, index, mode, starGeometry, onSelect }) => {
+}> = ({ wish, index, mode, starGeometry, assets, featured, flying, onSelect }) => {
+  const personal = !wish.id.startsWith('seed-');
+  const chosen = featured?.id===wish.id;
+  const arriving = flying && chosen;
   const groupRef = useRef<THREE.Group>(null);
   const starMeshRef = useRef<THREE.Mesh>(null);
   const charmGroupRef = useRef<THREE.Group>(null);
@@ -61,7 +73,7 @@ const SingleWishStar: React.FC<{
     }
     let active = true;
     const loader = new THREE.TextureLoader();
-    loader.load(
+    const texture=loader.load(
       wish.imageUrl,
       (tex) => {
         if (!active) return;
@@ -78,6 +90,7 @@ const SingleWishStar: React.FC<{
     );
     return () => {
       active = false;
+      texture.dispose();
     };
   }, [wish.imageUrl]);
 
@@ -93,7 +106,7 @@ const SingleWishStar: React.FC<{
     };
   }, [charmCaptionTex]);
 
-  // Start low near the front so newly created wishes fly up onto the tree!
+  // Existing wishes settle with the tree. New ones use the separate flight path.
   const currentPos = useRef(new THREE.Vector3(0, -1, 14));
   const targetFormedPos = useMemo(() => new THREE.Vector3(...wish.position), [wish.position]);
   const chaosPos = useMemo(() => {
@@ -105,7 +118,6 @@ const SingleWishStar: React.FC<{
     );
   }, [index]);
 
-  const dummy = useMemo(() => new THREE.Object3D(), []);
 
   useFrame((state, delta) => {
     if (!groupRef.current) return;
@@ -113,36 +125,32 @@ const SingleWishStar: React.FC<{
     const isFormed = mode === TreeMode.FORMED;
     const dest = isFormed ? targetFormedPos : chaosPos;
 
-    currentPos.current.lerp(dest, Math.min(1, delta * 2.4));
-    groupRef.current.position.copy(currentPos.current);
-    groupRef.current.position.y += Math.sin(t * 2.4 + index * 1.3) * 0.08;
+    if (arriving) currentPos.current.copy(dest);
+    else currentPos.current.lerp(dest, Math.min(1, delta * (chosen ? 6 : 2.4)));
+    if (!arriving) groupRef.current.position.copy(currentPos.current);
+    if (!arriving) groupRef.current.position.y += Math.sin(t * 2.4 + index * 1.3) * 0.08;
 
-    // Spin only the crystal star at the top
+    if (personal) {
+      groupRef.current.quaternion.copy(state.camera.quaternion);
+      groupRef.current.rotateZ(Math.sin(t*1.65+index)*.068);
+    }
+    // Retain the original rotating guardian star.
     if (starMeshRef.current) {
       starMeshRef.current.rotation.y = t * 1.15 + index;
       starMeshRef.current.rotation.z = Math.sin(t * 1.5 + index) * 0.12;
     }
 
-    // Orient the hanging mini Polaroid charm outward from tree (or toward camera in nebula mode)
     if (charmGroupRef.current) {
-      dummy.position.copy(groupRef.current.position);
-      if (isFormed) {
-        dummy.lookAt(0, groupRef.current.position.y, 0);
-        dummy.rotateY(Math.PI);
-      } else {
-        const camLocal = state.camera.position.clone();
-        camLocal.y += 5;
-        dummy.lookAt(camLocal);
-      }
-      charmGroupRef.current.quaternion.slerp(dummy.quaternion, Math.min(1, delta * 5));
-      charmGroupRef.current.rotation.z += Math.sin(t * 2.2 + index * 1.7) * 0.06;
+      charmGroupRef.current.rotation.z = Math.sin(t * 2.2 + index * 1.7) * .045;
     }
 
-    const targetScale = hovered ? 1.32 : 1.0 + Math.sin(t * 3 + index) * 0.06;
+    const targetScale = chosen ? (state.size.height<=545 ? 1.52 : 1.27) :
+      hovered ? 1.32 : 1.0 + Math.sin(t * 3 + index) * 0.06;
     const s = THREE.MathUtils.lerp(groupRef.current.scale.x, targetScale, Math.min(1, delta * 8));
     groupRef.current.scale.setScalar(s);
   });
 
+  const front = chosen ? {transparent:true,depthTest:false,depthWrite:false} : {};
   const innerMax = 0.56;
   const photoW = imgAspect >= 1 ? innerMax : innerMax * imgAspect;
   const photoH = imgAspect >= 1 ? innerMax / imgAspect : innerMax;
@@ -150,6 +158,7 @@ const SingleWishStar: React.FC<{
   const summaryText = wish.text?.trim() || wish.imageCaption?.trim() || '圣诞图文心愿';
 
   return (
+    <>
     <group
       ref={groupRef}
       position={[0, -1, 14]}
@@ -167,7 +176,8 @@ const SingleWishStar: React.FC<{
         document.body.style.cursor = 'auto';
       }}
     >
-      {/* Top Glowing 3D Crystal Star */}
+      {personal ? <WishJewel assets={assets} color={wish.color} index={index}
+          spotlight={!!featured} chosen={chosen}/> : <>
       <mesh ref={starMeshRef} geometry={starGeometry}>
         <meshStandardMaterial
           color={wish.color}
@@ -185,22 +195,23 @@ const SingleWishStar: React.FC<{
         <meshBasicMaterial color="#FFFDF0" transparent opacity={0.45} />
       </mesh>
 
+      </>}
       {/* Optional Hanging Mini Polaroid Charm beneath the Wishing Star! */}
       {wish.imageUrl && (
-        <group ref={charmGroupRef}>
+        <group ref={charmGroupRef} renderOrder={chosen?31:0} position={[0,-.10,0]}>
           {/* Golden Thread connecting Star to Mini Polaroid */}
           <mesh position={[0, -0.32, 0]}>
             <cylinderGeometry args={[0.006, 0.006, 0.42]} />
-            <meshStandardMaterial color={wish.color} emissive={wish.color} emissiveIntensity={0.8} />
+            <meshStandardMaterial {...front} color={wish.color} emissive={wish.color} emissiveIntensity={0.8} />
           </mesh>
 
           {/* Mini Polaroid Charm Frame */}
-          <group position={[0, -0.88, 0]}>
+          <group position={[0, -.94, 0]} renderOrder={chosen?33:0}>
             {/* Colored Star-Glow Rim */}
             <mesh position={[0, 0, -0.01]}>
               <boxGeometry args={[0.73, 0.9, 0.01]} />
               <meshBasicMaterial
-                color={wish.color}
+                {...front} color={wish.color}
                 transparent
                 opacity={hovered ? 0.85 : 0.45}
               />
@@ -209,20 +220,20 @@ const SingleWishStar: React.FC<{
             {/* Cream Polaroid Backing */}
             <mesh>
               <boxGeometry args={[0.68, 0.85, 0.018]} />
-              <meshStandardMaterial color="#fcfaf4" roughness={0.8} />
+              <meshBasicMaterial {...front} color="#eadfc9" />
             </mesh>
 
             {/* Dark Matte */}
-            <mesh position={[0, 0.09, 0.011]}>
+            <mesh renderOrder={1} position={[0, 0.09, 0.011]}>
               <planeGeometry args={[0.58, 0.58]} />
-              <meshBasicMaterial color="#161616" />
+              <meshBasicMaterial {...front} color="#161616" />
             </mesh>
 
             {/* Uploaded Photo Texture */}
-            <mesh position={[0, 0.09, 0.014]}>
+            <mesh renderOrder={2} position={[0, 0.09, 0.014]}>
               <planeGeometry args={[photoW, photoH]} />
               {photoTex ? (
-                <meshBasicMaterial map={photoTex} />
+                <meshBasicMaterial {...front} map={photoTex} />
               ) : (
                 <meshStandardMaterial color="#2a2a2a" />
               )}
@@ -230,17 +241,17 @@ const SingleWishStar: React.FC<{
 
             {/* Mini Caption Strip */}
             {charmCaptionTex && (
-              <mesh position={[0, -0.3, 0.013]}>
+              <mesh renderOrder={2} position={[0, -0.3, 0.013]}>
                 <planeGeometry args={[0.62, 0.18]} />
-                <meshBasicMaterial map={charmCaptionTex} />
+                <meshBasicMaterial {...front} map={charmCaptionTex} color="#ebe1cd" />
               </mesh>
             )}
           </group>
         </group>
       )}
 
-      {hovered && (
-        <Html position={[0, 0.56, 0]} center distanceFactor={14} style={{ pointerEvents: 'none' }}>
+      {!featured && hovered && (
+        <Html position={[0, personal ? .96 : .56, 0]} center distanceFactor={14} zIndexRange={[18,12]} style={{ pointerEvents: 'none' }}>
           <div className="px-3 py-1.5 rounded-full bg-black/85 border border-[#D4AF37]/80 text-[#FFF8DC] text-xs font-serif whitespace-nowrap shadow-[0_0_20px_rgba(212,175,55,0.5)] flex items-center gap-1.5">
             <span>{wish.imageUrl ? '📸' : '✨'}</span>
             <span>
@@ -250,10 +261,13 @@ const SingleWishStar: React.FC<{
         </Html>
       )}
     </group>
+    {arriving && <WishFlight star={groupRef} destination={targetFormedPos}/>}
+    </>
   );
 };
 
-export const WishingStars: React.FC<WishingStarsProps> = ({ mode, wishes, onSelectWish }) => {
+export const WishingStars: React.FC<WishingStarsProps> = ({ mode, wishes, onSelectWish, featured, flying }) => {
+  const assets=useJewels(Array.from(new Set(wishes.map(w=>w.color))).sort().join(','));
   const starGeometry = useMemo(() => {
     const shape = new THREE.Shape();
     const outer = 0.28;
@@ -281,6 +295,8 @@ export const WishingStars: React.FC<WishingStarsProps> = ({ mode, wishes, onSele
 
   return (
     <group>
+      {featured && !flying && <WishSignatures wishes={wishes} chosen={featured}/>}
+      {featured && <WishShade flying={flying}/>}
       {wishes.map((wish, idx) => (
         <SingleWishStar
           key={wish.id}
@@ -288,6 +304,7 @@ export const WishingStars: React.FC<WishingStarsProps> = ({ mode, wishes, onSele
           index={idx}
           mode={mode}
           starGeometry={starGeometry}
+          assets={assets} featured={featured} flying={flying}
           onSelect={onSelectWish}
         />
       ))}

@@ -8,6 +8,7 @@ import { Ornaments } from './Ornaments';
 import { Polaroids } from './Polaroids';
 import { TreeStar } from './TreeStar';
 import { WinterTheater } from './WinterTheater';
+import { useWishCamera } from './useWishCamera';
 import { WishingStars } from './WishingStars';
 import { PhotoItem, TreeMode, WishItem } from '../types';
 
@@ -16,6 +17,8 @@ interface ExperienceProps {
   handPosition: { x: number; y: number; detected: boolean };
   photos: PhotoItem[];
   wishes: WishItem[];
+  featured?: WishItem;
+  flying: boolean;
   twoHandsDetected: boolean;
   onClosestPhotoChange?: (index: number | null) => void;
   onPhotoClick?: (index: number) => void;
@@ -31,6 +34,8 @@ export const Experience: React.FC<ExperienceProps> = ({
   handPosition,
   photos,
   wishes,
+  featured,
+  flying,
   twoHandsDetected,
   onClosestPhotoChange,
   onPhotoClick,
@@ -54,6 +59,7 @@ export const Experience: React.FC<ExperienceProps> = ({
     camera.updateProjectionMatrix();
   }, [camera, compact, size.width, size.height]);
 
+  const updateFocus = useWishCamera();
   const controlsRef = useRef<any>(null);
   const desiredZoomRef = useRef<number | null>(zoomLevel);
   const lastPropZoomRef = useRef<number>(zoomLevel);
@@ -69,6 +75,7 @@ export const Experience: React.FC<ExperienceProps> = ({
   useFrame((_, delta) => {
     const controls = controlsRef.current;
     if (!controls) return;
+    if (updateFocus(controls,featured,flying,delta,size.height,targetY)) return;
 
     let currentDistance = controls.getDistance();
 
@@ -130,6 +137,7 @@ export const Experience: React.FC<ExperienceProps> = ({
       <OrbitControls
         ref={controlsRef}
         target={[0, targetY, 0]}
+        enabled={!featured}
         enablePan={false}
         minPolarAngle={Math.PI / 4.4}
         maxPolarAngle={Math.PI / 1.78}
@@ -177,7 +185,7 @@ export const Experience: React.FC<ExperienceProps> = ({
           onClosestPhotoChange={onClosestPhotoChange}
           onPhotoClick={onPhotoClick}
         />
-        <WishingStars mode={mode} wishes={wishes} onSelectWish={onSelectWish} />
+        <WishingStars mode={mode} wishes={wishes} featured={featured} flying={flying} onSelectWish={onSelectWish} />
         <TreeStar mode={mode} />
 
         <ContactShadows
