@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { FawnStory } from './fawnStory';
 import type { Expression } from './fawnRig';
 import type { SceneEvents, SkyCue } from './NightSky';
 
@@ -19,6 +20,7 @@ export class FawnLife {
   meet = 0;
   retreat = 0;
   inward = 0;
+  watchTree = 0;
   attention = 0;
   focus = 0;
   follow = 0;
@@ -27,7 +29,7 @@ export class FawnLife {
   hop = 0;
   glance = 0;
   walking = true;
-  expression: Expression = {sniff:0,doze:0,shake:0,jump:0,pet:0,sky:0,snow:0,nuzzle:0,lean:0,rub:0};
+  expression: Expression = {sniff:0,doze:0,shake:0,jump:0,pet:0,sky:0,snow:0};
   private start: number;
   private end: number;
   private duration: number;
@@ -94,7 +96,7 @@ export class FawnLife {
     this.duration=.85;
   }
 
-  update(dt:number,other:FawnLife,events:SceneEvents,meeting:number,sky:number,x:number,lookIn:boolean) {
+  update(dt:number,other:FawnLife,events:SceneEvents,meeting:number,sky:number,x:number,lookIn:boolean,story:FawnStory) {
     const e=this.expression;
     const social=meeting>0;
     const calm=events.quiet || events.gift || social;
@@ -106,9 +108,9 @@ export class FawnLife {
     this.attention=damp(this.attention,interested?1:0,interested?8:4,dt);
     this.pause=damp(this.pause,calm||interested||tracking||this.glance>0?1:0,8,dt);
     const lookingAtFriend=this.glance>0 && !interested;
-    const normal=!calm && !interested && !tracking && !lookingAtFriend;
+    const normal=!story.active && !calm && !interested && !tracking && !lookingAtFriend;
     const advance=this.busy&&!interested&&!social ? dt : dt*(1-this.pause);
-    if(!social){
+    if(!social && !story.active){
       this.elapsed+=advance;
       if(this.walking){
         const pivot=this.first?0:.93;
@@ -122,34 +124,41 @@ export class FawnLife {
     }
 
     const idle=normal && !this.walking?this.action:null;
-    const snow=!this.walking && this.action==='snow'?this.elapsed/4.4:0;
+    const snow=!story.active && !this.walking && this.action==='snow'?this.elapsed/4.4:0;
     if(e.snow<.77 && snow>=.77)other.glance=1.8;
     e.snow=snow<1?snow:0;
     e.jump=this.hop>0?1-this.hop/1.12:0;
-    e.sniff=damp(e.sniff,idle==='sniff'?1:0,4.3,dt);
+    const study=story.studying(this.left);
+    const reading=interested||tracking?0:study*(.247+.025*Math.sin(story.time*4));
+    e.sniff=damp(e.sniff,idle==='sniff'?1:reading,story.active?6:4.3,dt);
     e.doze=damp(e.doze,idle==='doze'?1:0,idle==='doze'?2.3:6,dt);
     e.shake=damp(e.shake,idle==='shake'?1:0,8,dt);
     e.pet=damp(e.pet,this.petting && interested?1:0,6,dt);
-    e.sky=damp(e.sky,tracking?sky:idle==='watch'?.6:0,tracking?(this.left?7:3.8):3,dt);
+    // One notices the star first. Both turn before taking the last step.
+    const watchTime=meeting-(this.left?0:.32);
+    this.watchTree=smoothstep(watchTime,4.30,5.97)*(1-smoothstep(meeting,10.46,12.15));
+    const lookUp=smoothstep(watchTime,4.32,5.83)*(1-smoothstep(watchTime,8.55,9.45));
+    const answer=lookUp*(.80+.055*Math.sin(watchTime*3.3))+(this.left?0:.17*story.nod);
+    e.sky=damp(e.sky,tracking?sky:idle==='watch'?.6:answer,tracking?(this.left?7:3.8):3,dt);
     this.follow=damp(this.follow,tracking?x:0,5,dt);
-    this.focus=damp(this.focus,lookingAtFriend||lookIn||idle==='watch'?1:0,4,dt);
+    const glance=story.active && study<.12?.36:0;
+    this.focus=damp(this.focus,lookingAtFriend||lookIn||idle==='watch'?1:glance,4,dt);
 
     // The red scarf leads, the shy one hesitates before stepping forward.
-    const approach=smoothstep(meeting,this.left?.6:1.42,5);
+    const approach=smoothstep(meeting,this.left?.6:1.42,4.28);
     const leave=smoothstep(meeting,10.14,this.left?14.12:13.67);
     this.meet=approach*(1-leave);
     this.retreat=this.left?0:smoothstep(meeting,.3,.94)*(1-smoothstep(meeting,1.1,2.1));
-    // After touching noses, take one more step. The red scarf tucks in first,
-    // the green one answers with a slower cheek rub, then they ease apart.
-    e.nuzzle=smoothstep(meeting,4.43,5.09)*(1-smoothstep(meeting,9.10,9.65));
-    e.lean=smoothstep(meeting,5.18,6.40)*(1-smoothstep(meeting,8.31,9.09));
-    const stroke=meeting-(this.left?6.18:6.52);
-    e.rub=e.lean*(smoothstep(stroke,0,.45)-1.7*smoothstep(stroke,.45,1.08)+.7*smoothstep(stroke,1.08,1.76));
+    if(story.active && !social){
+      this.meet=story.approach(this.left);
+      this.inward=this.meet;
+      if(this.left && !events.reduced && !interested && story.bounce>0 && story.bounce<1)e.jump=story.bounce;
+    }
     const towards=this.start>this.end?1:-1;
-    const direction=social ? (meeting<9.45?1:-1) :
+    const direction=social ? (meeting<7.75?1:-1) :
       lookIn || lookingAtFriend || idle==='watch' ? 1 : towards;
     this.facing=damp(this.facing,direction,social?3.5:3,dt);
-    this.inward=smoothstep(meeting,1,4.2)*(1-smoothstep(meeting,9.23,10.10));
+    if(!story.active)this.inward=smoothstep(meeting,1,4.2)*(1-smoothstep(meeting,8.93,10.46));
   }
 }
 
@@ -157,6 +166,7 @@ export class FawnPair {
   red=new FawnLife(true);
   green=new FawnLife(false);
   meeting=0;
+  story=new FawnStory();
   private wait=between(45,80);
   private flash=0;
   private wish=0;
@@ -174,8 +184,10 @@ export class FawnPair {
     deer.notice(!!twice && !reduced);
     const other=deer===this.red?this.green:this.red;
     if(twice && this.wait<1)this.wait=between(45,80);
-    if(both&&!reduced)this.wait=.85;
-    else if(!other.busy)other.glance=1.5;
+    if(both&&!reduced){
+      this.story.requestMeeting();
+      this.wait=.85;
+    }else if(!other.busy)other.glance=1.5;
     return !!twice;
   }
 
@@ -194,7 +206,20 @@ export class FawnPair {
     this.wish=Math.max(0,this.wish-dt);
     const lightShow=this.show>0 && this.show%8<2.75;
     const sky=this.flash>0||this.wish>0||lightShow?1:cue.light;
-    if(!calm && !events.reduced && this.meeting===0 && sky===0) {
+    const busy=this.red.busy || this.green.busy || this.red.interacting || this.green.interacting;
+    const clear=!calm && !events.fireworks && this.flash===0 && this.wish===0;
+    if(!this.meeting && (this.wait>1 || this.story.active)){
+      this.story.advance(dt,events.reduced,clear,busy);
+    }
+    if(this.story.handoff){
+      this.story.finish();
+      this.red.beginMeeting();
+      this.green.beginMeeting();
+      this.lastTap=null;
+      this.meeting=4.28;
+      this.wait=between(45,90);
+    }
+    if(!calm && !events.reduced && !this.story.active && this.meeting===0 && sky===0) {
       this.wait-=dt;
       if(this.wait<=0 && !this.red.busy && !this.green.busy && !this.red.petting && !this.green.petting){
         this.meeting=dt;
@@ -209,7 +234,7 @@ export class FawnPair {
     }
     const lookIn=events.gift || this.wish>0;
     const x=cue.light>0?cue.x:0;
-    this.red.update(dt,this.green,events,this.meeting,sky,x,lookIn);
-    this.green.update(dt,this.red,events,this.meeting,sky,x,lookIn);
+    this.red.update(dt,this.green,events,this.meeting,sky,x,lookIn,this.story);
+    this.green.update(dt,this.red,events,this.meeting,sky,x,lookIn,this.story);
   }
 }

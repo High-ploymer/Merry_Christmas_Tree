@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, ThreeEvent } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { makeCarriedBook, makeStudy } from './fawnStudy';
+import type { FawnStory } from './fawnStory';
 import { rigDeer } from './fawnRig';
 import { FawnLife, FawnPair } from './fawnLife';
 import type { SceneEvents, SkyCue } from './NightSky';
@@ -74,10 +76,19 @@ function useFawnTouch(pair:FawnPair,enabled:boolean,reduced:boolean) {
   };
 }
 
-function Fawn({side,active,scene,life,touch}:{
-  side:-1|1;active:boolean;scene:THREE.Group;life:FawnLife;touch:ReturnType<typeof useFawnTouch>;
+function Fawn({side,active,scene,life,touch,story}:{
+  side:-1|1;active:boolean;scene:THREE.Group;life:FawnLife;story:FawnStory;touch:ReturnType<typeof useFawnTouch>;
 }) {
   const rig=useMemo(()=>rigDeer(scene,side===-1),[scene,side]);
+  const left=side===-1;
+  const study=useMemo(()=>makeStudy(left),[left]);
+  const book=useMemo(()=>left?null:makeCarriedBook(),[left]);
+  const muzzle=useMemo(()=>rig.animal.getObjectByName('head')!,[rig]);
+  const table=useRef<THREE.Group>(null);
+  useEffect(()=>()=>{
+    study.dispose();
+    if(book){book.geometry.dispose();book.material.dispose();}
+  },[book,study]);
   const anchor=useRef<THREE.Group>(null);
   const body=useRef<THREE.Group>(null);
   const amount=useRef(0);
@@ -145,16 +156,21 @@ function Fawn({side,active,scene,life,touch}:{
     // The pair meet on a short arc in front of the branches, then walk back to their own clearings.
     const {along,meet,expression,attention}=life;
     const entry=Math.max(0,along-1);
-    const distance=lerp(inner,outer,Math.min(along,1))+entry*scale*1.85+life.retreat*.19*scale;
+    const activity=story.posture;
+    const roaming=lerp(inner,outer,Math.min(along,1))+entry*scale*1.85+life.retreat*.19*scale;
+    const deskSide=Math.min(edge-1.2*scale,Math.max(outer-.04*scale,Math.min(edge*.705,edge-165/pixels)));
+    const distance=lerp(roaming,deskSide,activity);
     const arc=smoothstep(meet,0,.66);
-    const {lean}=expression;
-    const pathDepth=lerp(z+.19*sin(along*PI),6.85,arc);
+    // Bring the writing tables in front of the lowest branches in portrait and on tablets.
+    const foreground=Math.max(arc,activity);
+    const pathDepth=lerp(z+.19*sin(along*PI),6.85,foreground);
     const ratio=(d-pathDepth)/(d-z);
     const sizeOnGround=scale*ratio*(1-.065*arc);
-    // Split the paths in depth before closing the gap, so the noses pass
-    // on opposite sides and the two cheek profiles remain visible.
-    const depth=pathDepth-side*sizeOnGround*.089*lean;
-    const x=lerp(distance*ratio,1.075*sizeOnGround,meet)-.16*sizeOnGround*lean*lean;
+    // Keep the full reading distance while facing each other. Only move
+    // shoulder to shoulder once both have turned towards the tree.
+    const depth=pathDepth;
+    const beside=smoothstep(life.watchTree,.65,1);
+    const x=lerp(distance*ratio,1.48*sizeOnGround,meet)-.405*sizeOnGround*beside;
     const clearance=h*.5-101-6.4*pixels;
     const drop=compact && w<h ? clamp(clearance/pixels,0,.64) : 0;
     const lift=compact ? Math.max(0,28-d)*.33 : 0;
@@ -162,26 +178,42 @@ function Fawn({side,active,scene,life,touch}:{
     const sinPitch=(camera.position.y-targetY)/d;
     const cosPitch=horizontal/d;
     // Hold a common screen-space baseline above the controls even when the camera is tilted.
-    const bottom=compact?(h<=500?74:96):97;
+    const bottom=(compact?(h<=500?74:96):97)+activity*(compact?Math.min(12,scale*pixels*.15):14)*story.deskClearance;
     const row=Math.min((h*.5-bottom)/focal,(targetY+5-base)/(d-z) + (compact?.085:0));
     const floor=targetY+5-(row*(d-depth*cosPitch)-depth*sinPitch)/Math.max(.35,cosPitch-row*sinPitch);
-    const y=lerp(base,floor,arc);
+    const y=lerp(base,floor,foreground);
     const viewer=-PI/2+Math.atan2(-side*x,horizontal-depth);
     const home=viewer-side*1.126*life.facing;
-    const yaw=lerp(home,side===-1?0:-PI,life.inward)-.14*lean;
+    const stance=(left?0:-PI)+side*.30*(1-meet);
+    const heading=lerp(home,stance,activity);
+    const target=(left?0:-PI)-side*1.19*life.watchTree;
+    // Turn out towards each clearing on the short arc, away from each other.
+    const yaw=heading+Math.atan2(sin(target-heading),cos(target-heading))*life.inward;
     const gaze=clamp(viewer-yaw,-1.56,1.56);
     const curious=.39-.27*life.focus-.18*expression.sniff;
     const skyTurn=life.follow*.63;
     const natural=clamp(gaze*curious+.083*sin(clock.elapsedTime*1.17)+skyTurn,-1.19,1.19);
-    const turn=lerp(lerp(natural,gaze,attention),0,life.inward);
+    const readTurn=side*(.08+.08*sin(clock.elapsedTime*2.2))*(1-meet*.8)+skyTurn;
+    const turn=lerp(lerp(lerp(natural,readTurn,activity),gaze,attention),side*.27*life.watchTree,life.inward*(1-activity));
     body.current.position.set(side*x,y,depth);
     body.current.rotation.y=yaw;
     body.current.scale.setScalar(sizeOnGround*visibility);
 
+    if(table.current){
+      const share=left?0:story.share;
+      const amount=Math.max(story.desk(left),share);
+      table.current.visible=amount>.005;
+      if(table.current.visible){
+        table.current.scale.setScalar(sizeOnGround*visibility*(.93+.1*share)*amount);
+        table.current.position.set(lerp(side*(x-sizeOnGround*1.465),0,share),y,depth+.23*sizeOnGround);
+        study.update(story.time,share,story.close);
+      }
+    }
     // Match the hooves to distance covered, including a few short steps on each turn.
     const step=steps.current;
     const speed=step.ready ? Math.min(1.6,Math.hypot(step.x-x,step.z-depth)/(Math.max(.001,delta)*sizeOnGround)) : 0;
-    const pivot=step.ready ? Math.min(3,Math.abs(step.yaw-yaw)/Math.max(.001,delta)) : 0;
+    const deltaYaw=step.yaw-yaw;
+    const pivot=step.ready ? Math.min(3,Math.abs(Math.atan2(sin(deltaYaw),cos(deltaYaw)))/Math.max(.001,delta)) : 0;
     step.x=x;step.z=depth;step.yaw=yaw;step.ready=true;
     step.phase+=delta*(speed/.59+.52*pivot);
     step.motion=damp(step.motion,Math.min(1,speed*1.65+.44*pivot),13,delta);
@@ -196,7 +228,7 @@ function Fawn({side,active,scene,life,touch}:{
     // A feathered shadow behind each silhouette and a low pool under the feet
     // keep their faces and hooves distinct without dimming the whole tree.
     if(veil.current && contact.current){
-      const dark=smoothstep(meet,.13,.84);
+      const dark=Math.max(.7*activity,smoothstep(meet,.13,.84));
       veil.current.visible=contact.current.visible=dark>.01;
       if(veil.current.visible){
         veil.current.material.opacity=dark;
@@ -208,11 +240,31 @@ function Fawn({side,active,scene,life,touch}:{
     }
     rig.pose(clock.elapsedTime+side,step.phase,stride,step.motion,
       lerp(.47*life.focus,1.13,attention),turn,attention,expression);
+    if(book){
+      const carry=story.carry;
+      book.visible=carry>.005;
+      if(book.visible){
+        // The ribbon follows the jaw. Gravity keeps the book upright even as
+        // the fawn turns to look at a visitor or lifts its head to a meteor.
+        muzzle.localToWorld(book.position.set(.42,-.091,0));
+        anchor.current.worldToLocal(book.position);
+        book.rotation.set(.08,.18,.045+.10*step.motion*sin(2*PI*step.phase));
+        book.scale.setScalar(sizeOnGround*visibility*carry);
+      }
+    }
   });
   const greet=(e:ThreeEvent<MouseEvent>)=>{
     if(active && anchor.current?.visible && e.delta<=7)e.stopPropagation();
   };
   return <group ref={anchor}>
+    <group ref={table} visible={false}>
+      <primitive object={study.group}/>
+      <mesh rotation={[-PI/2,0,0]} raycast={noPick}>
+        <planeGeometry args={[1.82,1.32]}/>
+        <meshBasicMaterial map={ground} transparent depthWrite={false} toneMapped={false}/>
+      </mesh>
+    </group>
+    {book && <primitive object={book}/>}
     <group ref={body}>
       <primitive object={rig.animal}/>
       <sprite ref={shade} scale={[1.51,1.39,1]} raycast={noPick}>
@@ -258,8 +310,8 @@ export function Reindeer({active,events,cue}:{active:boolean;events:SceneEvents;
   if(!scene) return null;
   return (
     <DeerBoundary>
-      <Fawn side={-1} life={pair.red} touch={touch} active={active} scene={scene}/>
-      <Fawn side={1} life={pair.green} touch={touch} active={active} scene={scene}/>
+      <Fawn side={-1} life={pair.red} touch={touch} story={pair.story} active={active} scene={scene}/>
+      <Fawn side={1} life={pair.green} touch={touch} story={pair.story} active={active} scene={scene}/>
     </DeerBoundary>
   );
 }

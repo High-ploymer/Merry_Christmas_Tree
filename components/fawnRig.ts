@@ -112,8 +112,7 @@ export function rigDeer(template:THREE.Group,left:boolean){
 
   function pose(t:number,phase:number,stride:number,motion:number,look:number,turn:number,
                 attention:number,expression:Expression) {
-    const {sniff,doze,shake,jump,pet,sky,snow,nuzzle,lean,rub:stroke}=expression;
-    const loose=1-nuzzle;
+    const {sniff,doze,shake,jump,pet,sky,snow}=expression;
     const side=left?1:-1;
     const wiggle=shake*sin(t*21);
     const nod=sin(t*3.1);
@@ -128,8 +127,8 @@ export function rigDeer(template:THREE.Group,left:boolean){
     const gather=crouch+landing;
     const leap=arc+gather;
     const tip=.085*sin(tau*flight);
-    const bob=(.011*motion*sin(tau*2*phase)+.003*sin(t*2.8)-.019*doze-.042*sniff
-      -.105*crouch-.079*landing)*loose;
+    const bob=.011*motion*sin(tau*2*phase)+.003*sin(t*2.8)-.019*doze-.042*sniff
+      -.105*crouch-.079*landing;
     animal.position.y=bob+.315*arc;
     animal.rotation.z=tip;
 
@@ -147,17 +146,12 @@ export function rigDeer(template:THREE.Group,left:boolean){
       -doze*(.185+.08*nod)+.082*pet-.064*rub+.055*arc-.046*gather-.26*sneeze;
     const tilt=side*attention*(.22+.062*sin(t*2.8))+.037*sin(t*1.7)+.23*wiggle
       +.122*rub+.14*side*doze+.12*follow*sin(snow*19);
-    const gaze=(turn+.225*wiggle+.066*duck*sin(t*3)+.079*rub)*loose;
-    // 碰鼻时收住随机摆动，左右两只的鼻尖各距根节点约 1.079。
-    // 红围巾低头钻到对方脸旁，绿围巾稍抬头，再回蹭一下。
-    const tuckIn=side*(.335*lean+.058*stroke);
-    neck.rotation.set(.026*sin(phase*tau)*motion*loose,gaze*.31,
-      neckPitch*loose-.18*nuzzle-tuckIn,'YXZ');
-    head.rotation.set(tilt*loose-.08*lean+.044*stroke,gaze*.69+.225*lean,
-      headPitch*loose+.16*nuzzle+.38*tuckIn-.027*lean-.05*stroke,'YZX');
+    const gaze=turn+.225*wiggle+.066*duck*sin(t*3)+.079*rub;
+    neck.rotation.set(.026*sin(phase*tau)*motion,gaze*.31,neckPitch,'YXZ');
+    head.rotation.set(tilt,gaze*.69,headPitch,'YZX');
 
     const blink=(t+4.9)%(left?3.74:4.25);
-    const rest=Math.max(doze,pet,nuzzle,pulse(snow,.677,.748,.84));
+    const rest=Math.max(doze,pet,pulse(snow,.677,.748,.84));
     const close=Math.max(sin(PI*Math.min(1,blink/.205))**2,rest,shake*.78,.58*landing);
     const shut=smooth((rest-.72)/.24);
     for(const {lid,eye,base} of lids){
@@ -175,7 +169,7 @@ export function rigDeer(template:THREE.Group,left:boolean){
     scarf.bell.rotation.x=.2*sin(tau*phase)*motion+.47*wiggle+.25*rub;
     ears.forEach((ear,i)=>{
       const sign=i===0?1:-1;
-      ear.rotation.x=sign*(.012-.162*attention+.062*sin(t*1.55+i)+.36*doze+.19*pet+.23*leap+.31*sneeze+.17*lean);
+      ear.rotation.x=sign*(.012-.162*attention+.062*sin(t*1.55+i)+.36*doze+.19*pet+.23*leap+.31*sneeze);
       ear.rotation.y=sign*(.063-.1*attention+.36*Math.pow(Math.max(0,cos(t*2.92+i*.63)),18)
         -.24*up+.32*arc+.31*shake*sin(t*21-i));
     });
@@ -217,9 +211,6 @@ export interface Expression {
   pet:number;
   sky:number;
   snow:number;
-  nuzzle:number;
-  lean:number;
-  rub:number;
 }
 
 function pulse(value:number,start:number,peak:number,end:number){
